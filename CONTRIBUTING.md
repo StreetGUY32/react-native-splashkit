@@ -1,0 +1,97 @@
+# Contributing to react-native-splashkit
+
+Thanks for helping. Bug reports, device-specific fixes, generator improvements and docs fixes are all welcome.
+
+## Before you start
+
+- **Bugs and small fixes:** open a PR directly, or an issue first if you're not sure it's a bug.
+- **New features or generator options:** start a [discussion](https://github.com/StreetGUY32/react-native-splashkit/discussions/new?category=ideas) or issue first so we can agree on the approach before you spend time on it.
+- **Security issues:** don't open a public issue. See [SECURITY.md](SECURITY.md).
+
+By contributing you agree that your work is released under the [MIT License](LICENSE), and you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Setup
+
+Requirements: Node 24 (see `.nvmrc`), Yarn 4 (via Corepack), Xcode 26+ with CocoaPods for iOS, Android Studio with JDK 17 for Android.
+
+```sh
+git clone https://github.com/StreetGUY32/react-native-splashkit.git
+cd react-native-splashkit
+corepack enable
+yarn
+```
+
+This is a Yarn workspaces monorepo: the library at the root, and an example app in `example/` that uses the library source directly. Changes to JS/TS show up in the example app without a rebuild; native changes in `ios/` or `android/` need the example app rebuilt.
+
+Useful commands:
+
+| Command | What it does |
+| --- | --- |
+| `yarn example start` | Start Metro for the example app |
+| `yarn example ios` | Build and run the example app on iOS |
+| `yarn example android` | Build and run the example app on Android |
+| `yarn typecheck` | TypeScript check |
+| `yarn lint` | ESLint (`yarn lint --fix` to fix formatting) |
+| `yarn test` | Jest tests |
+| `yarn prepare` | Build the package into `lib/` |
+
+To edit native code, open `example/ios/SplashkitExample.xcworkspace` in Xcode (library code is under `Pods > Development Pods > react-native-splashkit`) or `example/android` in Android Studio (library code is under `react-native-splashkit`).
+
+## How the code is organized
+
+- **JS API and TurboModule spec** live in `src/`. The spec (`NativeSplashkit.ts`) is the only contract with native code; codegen builds the bindings from it.
+- **Native runtime:** `ios/` (Obj-C++) and `android/` (Kotlin). It only shows, holds and hides the splash. It never generates assets.
+- **The generator** (CLI and Expo plugin) shares one core that returns plain results; the CLI and the plugin only print or apply them. The same input must always produce the same files.
+- Prefer the standard library and what's already installed. New dependencies need a reason in the PR.
+
+See the [project layout](README.md#project-layout) in the README for a file map.
+
+## Rules for code that writes into people's projects
+
+The generator edits other people's iOS and Android projects. A bug here breaks their build, so these rules are strict:
+
+- **Only touch files inside the project root it was pointed at.** Resolve every path and reject anything outside it, including through symlinks.
+- **Re-running is a no-op.** Edits are tagged so a second run with the same input changes nothing and reports "unchanged".
+- **Never rewrite what you don't own.** Insert or replace only the tagged blocks; leave the rest of an XML, plist or storyboard file byte-for-byte as it was.
+- **Every change is reversible.** `--dry-run` must show exactly what `generate` would write, and `undo` must restore it.
+- **No prompts without a TTY, no network calls.** Coding agents and CI run the CLI too.
+- **Tests use fixture projects in temp folders**, never a real app.
+
+## Screenshots
+
+For anything visible on a device, add before/after screenshots or a short recording, with the device model and OS version (and folded/unfolded for foldables). Use the example app, not a client's app.
+
+## Commits
+
+Short, imperative messages in [Conventional Commits](https://www.conventionalcommits.org) style. A pre-commit hook (lefthook + commitlint) checks them:
+
+```
+feat: generate vector drawables from SVG input
+fix: keep the splash up after a notification cold start
+perf: resize density buckets in parallel
+docs: explain the Android 12 icon circle
+```
+
+Keep each commit focused on one change. Describe what changes for the user, not how you got there.
+
+## Pull requests
+
+1. Fork the repo and create a branch from `main` (`feat/svg-vector`, `fix/notification-launch`).
+2. Make your change, with a test for anything with logic in it (image fitting, a native-file edit, a path check).
+3. Run `yarn lint`, `yarn typecheck` and `yarn test` and make sure they pass.
+4. For native changes, run the launch checklist in the PR template on iOS and Android.
+5. Update `README.md` if you changed what users do or see.
+6. Open the PR and fill in the template.
+
+A maintainer will review it, usually within a few days. Expect questions on anything that writes into user projects; that's normal, not a sign of a problem with your PR.
+
+## Releases
+
+Maintainers only. Versions follow [Semantic Versioning](https://semver.org). [release-it](https://github.com/release-it/release-it) bumps the version from the conventional commits, updates `CHANGELOG.md`, commits, tags and pushes:
+
+```sh
+yarn release                      # stable, e.g. 0.3.0
+yarn release --preRelease=beta    # pre-release, e.g. 0.3.0-beta.0
+```
+
+Pushing the `v*` tag runs `.github/workflows/release.yml`, which tests, builds and publishes to npm with provenance (trusted publishing, no token), then creates the GitHub release. Pre-releases go to the `next` dist-tag. Apart from the very first version (which creates the package on npm), nobody publishes from a laptop.
