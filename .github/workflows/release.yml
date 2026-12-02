@@ -2,6 +2,7 @@ name: Release
 
 # Publishes to npm when a version tag (v1.2.3) is pushed.
 # Auth is npm trusted publishing (OIDC): no NPM_TOKEN secret exists.
+# The version is staged; approve it on npmjs.com to make it live.
 # Set it up once on npmjs.com > package > Settings > Trusted Publisher
 # (user StreetGUY32, repo react-native-splashkit, workflow release.yml).
 
@@ -36,12 +37,15 @@ jobs:
       - name: Check tag matches package.json
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
 
-      - name: Publish to npm
+      # Staged: CI uploads, the maintainer approves with 2FA on npmjs.com
+      # (or `npm stage approve <id>`). The trusted publisher only has
+      # "npm stage publish" permission, so a stolen CI run cannot ship.
+      - name: Stage on npm
         run: |
           npm install -g npm@latest # trusted publishing needs npm 11.5.1+
           TAG=latest
           case "$GITHUB_REF_NAME" in *-*) TAG=next ;; esac # 1.0.0-beta.1 -> next
-          npm publish --provenance --access public --tag "$TAG"
+          npm stage publish --provenance --access public --tag "$TAG"
 
       - name: GitHub release
         env:

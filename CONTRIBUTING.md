@@ -94,4 +94,4 @@ yarn release                      # stable, e.g. 0.3.0
 yarn release --preRelease=beta    # pre-release, e.g. 0.3.0-beta.0
 ```
 
-Pushing the `v*` tag runs `.github/workflows/release.yml`, which tests, builds and publishes to npm with provenance (trusted publishing, no token), then creates the GitHub release. Pre-releases go to the `next` dist-tag. Apart from the very first version (which creates the package on npm), nobody publishes from a laptop.
+Pushing the `v*` tag runs `.github/workflows/release.yml`, which tests, builds and **stages** the version on npm with provenance (trusted publishing, no token), then creates the GitHub release. The maintainer then approves the staged version with 2FA on npmjs.com or with `npm stage approve <id>`; only then is it live. Pre-releases go to the `next` dist-tag. Apart from the very first version (which creates the package on npm), nobody publishes from a laptop.
