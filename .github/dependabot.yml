@@ -1,0 +1,29 @@
+# Weekly dependency updates, grouped so each ecosystem opens one PR at most.
+version: 2
+updates:
+  - package-ecosystem: npm # Yarn workspaces: library + example app
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-dependencies:
+        dependency-type: development
+      dependencies:
+        dependency-type: production
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: bundler # CocoaPods tooling for the example app
+    directory: /example
+    schedule:
+      interval: weekly
+    groups:
+      ruby:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
