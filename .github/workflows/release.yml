@@ -1,0 +1,52 @@
+name: Release
+
+# Publishes to npm when a version tag (v1.2.3) is pushed.
+# Auth is npm trusted publishing (OIDC): no NPM_TOKEN secret exists.
+# Set it up once on npmjs.com > package > Settings > Trusted Publisher
+# (user StreetGUY32, repo react-native-splashkit, workflow release.yml).
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # create the GitHub release
+  id-token: write # npm trusted publishing + provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Lint, typecheck, test
+        run: |
+          yarn lint
+          yarn typecheck
+          yarn test --maxWorkers=2
+
+      - name: Build package
+        run: yarn prepare
+
+      - name: Check tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
+      - name: Publish to npm
+        run: |
+          npm install -g npm@latest # trusted publishing needs npm 11.5.1+
+          TAG=latest
+          case "$GITHUB_REF_NAME" in *-*) TAG=next ;; esac # 1.0.0-beta.1 -> next
+          npm publish --provenance --access public --tag "$TAG"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=""
+          case "$GITHUB_REF_NAME" in *-*) FLAGS="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --generate-notes $FLAGS
