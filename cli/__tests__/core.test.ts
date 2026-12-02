@@ -1,0 +1,163 @@
+/**
+ * @jest-environment node
+ */
+import { describe, expect, it, beforeEach, afterEach } from '@jest/globals';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
+import {
+  apply,
+  patchMainActivity,
+  patchManifest,
+  plan,
+  SplashkitError,
+  undo,
+  type GenerateOptions,
+} from '../core';
+
+const EXAMPLE = path.join(__dirname, '..', '..', 'example');
+const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" rx="20" fill="#7c3aed"/></svg>`;
+
+let root: string;
+let opts: GenerateOptions;
+
+// Every file under root, path -> bytes, ignoring the undo state.
+function snapshot(dir: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else
+        out.set(path.relative(dir, p), fs.readFileSync(p).toString('base64'));
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'splashkit-'));
+  // Only the files the generator reads or writes, not Pods or builds.
+  for (const rel of [
+    'ios/SplashkitExample',
+    'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/main/java',
+    'android/app/src/main/res',
+  ]) {
+    fs.cpSync(path.join(EXAMPLE, rel), path.join(root, rel), {
+      recursive: true,
+    });
+  }
+  fs.writeFileSync(path.join(root, 'logo.svg'), LOGO_SVG);
+  opts = {
+    projectRoot: root,
+    logo: path.join(root, 'logo.svg'),
+    background: '#101010',
+    darkBackground: '#000',
+    logoWidth: 100,
+  };
+});
+
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+describe('generate', () => {
+  it('writes both platforms, then a second run changes nothing', async () => {
+    const first = await plan(opts);
+    // The example app already has a generated splash, so only some files change.
+    expect(first.changes.some((c) => c.action !== 'unchanged')).toBe(true);
+    apply(first);
+
+    const files = snapshot(root);
+    expect(files.has('android/app/src/main/res/values/splashkit.xml')).toBe(
+      true
+    );
+    expect(
+      [...files.keys()].some((f) =>
+        /SplashkitLogo-[0-9a-f]{8}\.imageset\/logo@3x\.png$/.test(f)
+      )
+    ).toBe(true);
+
+    const icon = await sharp(
+      path.join(
+        root,
+        'android/app/src/main/res/drawable-xxxhdpi/splashkit_logo.png'
+      )
+    ).metadata();
+    expect([icon.width, icon.height]).toEqual([1152, 1152]); // 288 dp at 4x
+
+    const second = await plan(opts);
+    expect(second.changes.filter((c) => c.action !== 'unchanged')).toEqual([]);
+  });
+
+  it('undo puts every file back', async () => {
+    const before = snapshot(root);
+    apply(await plan(opts));
+    undo(root);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('a new logo replaces the old imageset', async () => {
+    apply(await plan(opts));
+    fs.writeFileSync(opts.logo, LOGO_SVG.replace('#7c3aed', '#ef4444'));
+    const next = await plan(opts);
+    const deleted = next.changes.filter((c) => c.action === 'delete');
+    expect(deleted.length).toBeGreaterThan(0);
+    expect(deleted.every((c) => c.path.includes('SplashkitLogo-'))).toBe(true);
+    apply(next);
+    const assets = path.join(root, 'ios/SplashkitExample/Images.xcassets');
+    expect(
+      fs.readdirSync(assets).filter((d) => d.startsWith('SplashkitLogo-'))
+    ).toHaveLength(1);
+  });
+
+  it('dry run writes nothing', async () => {
+    const before = snapshot(root);
+    await plan(opts);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('rejects a logo too wide for the Android circle', async () => {
+    await expect(plan({ ...opts, logoWidth: 180 })).rejects.toMatchObject({
+      code: 'LOGO_TOO_LARGE_FOR_ANDROID',
+    });
+  });
+
+  it('rejects a bad colour', async () => {
+    await expect(plan({ ...opts, background: 'blue' })).rejects.toBeInstanceOf(
+      SplashkitError
+    );
+  });
+});
+
+describe('native edits', () => {
+  it('sets the activity theme and is idempotent', () => {
+    const xml =
+      '<application android:theme="@style/AppTheme">\n      <activity\n        android:name=".MainActivity"\n        android:exported="true">';
+    const once = patchManifest(xml);
+    expect(once.xml).toContain('android:theme="@style/Theme.Splashkit"');
+    expect(once.previousTheme).toBeUndefined();
+    expect(patchManifest(once.xml).xml).toBe(once.xml);
+  });
+
+  it('adds onCreate once, before super.onCreate', () => {
+    const src =
+      'package app\n\nimport com.facebook.react.ReactActivity\n\nclass MainActivity : ReactActivity() {\n  override fun getMainComponentName() = "App"\n}\n';
+    const once = patchMainActivity(src);
+    expect(once.indexOf('Splashkit.install(this)')).toBeLessThan(
+      once.indexOf('super.onCreate')
+    );
+    expect(patchMainActivity(once)).toBe(once);
+  });
+
+  it('reuses an existing onCreate', () => {
+    const src =
+      'package app\n\nimport android.os.Bundle\n\nclass MainActivity : ReactActivity() {\n  override fun onCreate(savedInstanceState: Bundle?) {\n    super.onCreate(null)\n  }\n}\n';
+    const out = patchMainActivity(src);
+    expect(out.match(/override fun onCreate/g)).toHaveLength(1);
+    expect(out.indexOf('Splashkit.install(this)')).toBeLessThan(
+      out.indexOf('super.onCreate(null)')
+    );
+  });
+});

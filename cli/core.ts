@@ -1,0 +1,561 @@
+// Generator core. `plan()` works out every file change without touching disk;
+// `apply()` writes them and remembers the previous bytes so `undo()` can put
+// them back. The CLI only parses flags and prints what these return.
+
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import * as t from './templates';
+
+export type Platform = 'ios' | 'android';
+
+export type GenerateOptions = {
+  projectRoot: string;
+  logo: string;
+  darkLogo?: string;
+  background: string;
+  darkBackground?: string;
+  /** Logo width in dp (Android) and pt (iOS). */
+  logoWidth: number;
+  /** Defaults to every platform folder found in the project. */
+  platforms?: Platform[];
+};
+
+export type Action = 'create' | 'update' | 'delete' | 'unchanged';
+export type Change = { path: string; action: Action; content?: Buffer };
+export type Warning = { code: string; message: string };
+export type Plan = { root: string; changes: Change[]; warnings: Warning[] };
+
+export class SplashkitError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly hint?: string,
+    /** 1 = bad input, 2 = project not as expected, 3 = internal. */
+    readonly exitCode = 1
+  ) {
+    super(message);
+  }
+}
+
+export const DEFAULT_LOGO_WIDTH = 100;
+const ANDROID_CANVAS_DP = 288; // windowSplashScreenAnimatedIcon without icon background
+const ANDROID_SAFE_CIRCLE_DP = 192; // everything outside this circle is masked
+const ANDROID_DENSITIES = {
+  mdpi: 1,
+  hdpi: 1.5,
+  xhdpi: 2,
+  xxhdpi: 3,
+  xxxhdpi: 4,
+} as const;
+const THEME = '@style/Theme.Splashkit';
+const STATE_FILE = '.splashkit/last-run.json';
+
+// ---------- input ----------
+
+export function parseColor(value: string, flag: string): t.Rgb {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
+  if (!m?.[1]) {
+    throw new SplashkitError(
+      'INVALID_COLOR',
+      `${flag} "${value}" is not a hex colour.`,
+      'Use #RGB or #RRGGBB, for example --background "#101010".'
+    );
+  }
+  const h =
+    m[1].length === 3
+      ? m[1]
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : m[1];
+  return {
+    r: parseInt(h.slice(0, 2), 16),
+    g: parseInt(h.slice(2, 4), 16),
+    b: parseInt(h.slice(4, 6), 16),
+  };
+}
+
+type Source = { bytes: Buffer; isSvg: boolean; width: number; height: number };
+
+async function readImage(file: string, flag: string): Promise<Source> {
+  if (!fs.existsSync(file)) {
+    throw new SplashkitError(
+      'IMAGE_NOT_FOUND',
+      `${flag} file not found: ${file}`,
+      'Pass the path to a PNG or SVG file.'
+    );
+  }
+  const bytes = fs.readFileSync(file);
+  let meta: sharp.Metadata;
+  try {
+    meta = await sharp(bytes).metadata();
+  } catch {
+    throw new SplashkitError(
+      'IMAGE_UNREADABLE',
+      `${flag} could not be read as an image: ${file}`,
+      'Use a PNG or SVG file.'
+    );
+  }
+  if (!meta.width || !meta.height || !['png', 'svg'].includes(meta.format)) {
+    throw new SplashkitError(
+      'IMAGE_UNSUPPORTED',
+      `${flag} must be a PNG or SVG (got ${meta.format ?? 'unknown'}).`,
+      'Export the logo as PNG (at least 400 px wide) or SVG.'
+    );
+  }
+  return {
+    bytes,
+    isSvg: meta.format === 'svg',
+    width: meta.width,
+    height: meta.height,
+  };
+}
+
+/** Renders the source to exactly w×h pixels, keeping its aspect ratio. */
+async function render(src: Source, w: number, h: number): Promise<Buffer> {
+  const img = src.isSvg
+    ? // SVG metadata is at 72 dpi: render at the density that hits the target size.
+      sharp(src.bytes, {
+        density: Math.min(Math.max((72 * w) / src.width, 72), 2400),
+      })
+    : sharp(src.bytes);
+  return img
+    .resize(w, h, {
+      fit: 'contain',
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    })
+    .png()
+    .toBuffer();
+}
+
+/** The logo centred on Android's 288 dp transparent icon canvas. */
+async function androidIcon(
+  src: Source,
+  w: number,
+  h: number,
+  scale: number
+): Promise<Buffer> {
+  const canvas = Math.round(ANDROID_CANVAS_DP * scale);
+  const logo = await render(src, Math.round(w * scale), Math.round(h * scale));
+  return sharp({
+    create: {
+      width: canvas,
+      height: canvas,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .composite([{ input: logo, gravity: 'center' }])
+    .png()
+    .toBuffer();
+}
+
+// ---------- project discovery ----------
+
+function inside(root: string, rel: string): string {
+  const abs = path.resolve(root, rel);
+  if (abs !== root && !abs.startsWith(root + path.sep)) {
+    throw new SplashkitError(
+      'PATH_OUTSIDE_PROJECT',
+      `Refusing to touch ${abs}: it is outside the project root.`,
+      undefined,
+      3
+    );
+  }
+  return abs;
+}
+
+function findIosAppDir(root: string): string | undefined {
+  const ios = path.join(root, 'ios');
+  if (!fs.existsSync(ios)) return undefined;
+  const dirs = fs
+    .readdirSync(ios, { withFileTypes: true })
+    .filter(
+      (d) =>
+        d.isDirectory() &&
+        !['Pods', 'build'].includes(d.name) &&
+        !d.name.endsWith('.xcodeproj') &&
+        !d.name.endsWith('.xcworkspace') &&
+        fs.existsSync(path.join(ios, d.name, 'LaunchScreen.storyboard'))
+    )
+    .map((d) => d.name);
+  if (dirs.length > 1) {
+    throw new SplashkitError(
+      'IOS_MULTIPLE_APPS',
+      `Found more than one iOS app folder with a LaunchScreen.storyboard: ${dirs.join(', ')}.`,
+      'Run the generator from a project with a single iOS app target.',
+      2
+    );
+  }
+  return dirs[0] ? path.join('ios', dirs[0]) : undefined;
+}
+
+function findFile(dir: string, name: string): string | undefined {
+  if (!fs.existsSync(dir)) return undefined;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const found = findFile(p, name);
+      if (found) return found;
+    } else if (entry.name === name) {
+      return p;
+    }
+  }
+  return undefined;
+}
+
+// ---------- native file edits ----------
+
+const ACTIVITY_TAG =
+  /<activity\b[^>]*android:name="[\w.]*\.?MainActivity"[^>]*>/s;
+
+export function patchManifest(xml: string): {
+  xml: string;
+  previousTheme?: string;
+} {
+  const tag = ACTIVITY_TAG.exec(xml)?.[0];
+  if (!tag) {
+    throw new SplashkitError(
+      'ANDROID_MAIN_ACTIVITY_NOT_FOUND',
+      'No <activity android:name=".MainActivity"> in AndroidManifest.xml.',
+      'Set android:theme="@style/Theme.Splashkit" on your launcher activity by hand.',
+      2
+    );
+  }
+  const current = /android:theme="([^"]*)"/.exec(tag)?.[1];
+  if (current === THEME) return { xml };
+  const patched = current
+    ? tag.replace(/android:theme="[^"]*"/, `android:theme="${THEME}"`)
+    : tag.replace(
+        /(\s*)(android:name="[^"]*")/,
+        `$1$2$1android:theme="${THEME}"`
+      );
+  return { xml: xml.replace(tag, patched), previousTheme: current };
+}
+
+const INSTALL_CALL = 'Splashkit.install(this)';
+const MARK = '// added by react-native-splashkit';
+
+export function patchMainActivity(src: string): string {
+  if (src.includes(INSTALL_CALL)) return src;
+  let out = src;
+  const imports = ['import android.os.Bundle', 'import com.splashkit.Splashkit']
+    .filter((line) => !out.includes(line))
+    .join('\n');
+  if (imports) {
+    out = out.replace(/^(package [^\n]+\n)/m, `$1\n${imports}\n`);
+  }
+  const onCreate =
+    /override fun onCreate\(\s*savedInstanceState:\s*Bundle\?\s*\)\s*\{/;
+  if (onCreate.test(out)) {
+    return out.replace(onCreate, (m) => `${m}\n    ${INSTALL_CALL} ${MARK}`);
+  }
+  const classOpen = /class MainActivity\b[^{]*\{/;
+  if (!classOpen.test(out)) {
+    throw new SplashkitError(
+      'ANDROID_MAIN_ACTIVITY_UNRECOGNISED',
+      'Could not find `class MainActivity` in MainActivity.kt.',
+      `Add \`${INSTALL_CALL}\` as the first line of MainActivity.onCreate, before super.onCreate.`,
+      2
+    );
+  }
+  return out.replace(
+    classOpen,
+    (m) =>
+      `${m}\n\n  override fun onCreate(savedInstanceState: Bundle?) {\n    ${INSTALL_CALL} ${MARK}\n    super.onCreate(savedInstanceState)\n  }`
+  );
+}
+
+// ---------- plan ----------
+
+export async function plan(opts: GenerateOptions): Promise<Plan> {
+  const root = path.resolve(opts.projectRoot);
+  const warnings: Warning[] = [];
+  const files = new Map<string, Buffer | null>(); // null = delete
+
+  const background = parseColor(opts.background, '--background');
+  const darkBackground = opts.darkBackground
+    ? parseColor(opts.darkBackground, '--dark-background')
+    : undefined;
+  const logo = await readImage(opts.logo, 'logo');
+  const darkLogo = opts.darkLogo
+    ? await readImage(opts.darkLogo, '--dark-logo')
+    : undefined;
+
+  if (!Number.isInteger(opts.logoWidth) || opts.logoWidth < 1) {
+    throw new SplashkitError(
+      'INVALID_LOGO_WIDTH',
+      `--logo-width must be a positive whole number (got ${opts.logoWidth}).`,
+      `The default is ${DEFAULT_LOGO_WIDTH}.`
+    );
+  }
+  const w = opts.logoWidth;
+  const h = Math.round((w * logo.height) / logo.width);
+
+  const iosDir = findIosAppDir(root);
+  const androidMain = path.join('android', 'app', 'src', 'main');
+  const hasAndroid = fs.existsSync(
+    path.join(root, androidMain, 'AndroidManifest.xml')
+  );
+  const platforms =
+    opts.platforms ??
+    ([iosDir && 'ios', hasAndroid && 'android'].filter(Boolean) as Platform[]);
+  if (platforms.length === 0) {
+    throw new SplashkitError(
+      'PROJECT_NOT_FOUND',
+      `No ios/ or android/ app found in ${root}.`,
+      'Run the command from your React Native project root, or pass --project-root.',
+      2
+    );
+  }
+
+  for (const [src, flag] of [
+    [logo, 'logo'],
+    [darkLogo, '--dark-logo'],
+  ] as const) {
+    if (src && !src.isSvg && src.width < w * 4) {
+      warnings.push({
+        code: 'LOGO_LOW_RESOLUTION',
+        message: `${flag} is ${src.width} px wide; ${w * 4} px or an SVG keeps it sharp on the densest screens.`,
+      });
+    }
+  }
+
+  if (platforms.includes('android')) {
+    if (!hasAndroid) {
+      throw new SplashkitError(
+        'ANDROID_PROJECT_NOT_FOUND',
+        `${androidMain}/AndroidManifest.xml not found.`,
+        'Pass --platforms ios to skip Android.',
+        2
+      );
+    }
+    const maxW = Math.floor(
+      ANDROID_SAFE_CIRCLE_DP / Math.sqrt(1 + (h / w) ** 2)
+    );
+    if (w > maxW) {
+      throw new SplashkitError(
+        'LOGO_TOO_LARGE_FOR_ANDROID',
+        `A ${w}×${h} dp logo does not fit Android's 192 dp splash circle; its corners would be cut off.`,
+        `Use --logo-width ${maxW} or less for this logo's shape.`
+      );
+    }
+
+    const res = path.join(androidMain, 'res');
+    for (const [q, scale] of Object.entries(ANDROID_DENSITIES)) {
+      files.set(
+        path.join(res, `drawable-${q}`, 'splashkit_logo.png'),
+        await androidIcon(logo, w, h, scale)
+      );
+      files.set(
+        path.join(res, `drawable-night-${q}`, 'splashkit_logo.png'),
+        darkLogo ? await androidIcon(darkLogo, w, h, scale) : null
+      );
+    }
+
+    const manifestPath = path.join(androidMain, 'AndroidManifest.xml');
+    const manifest = fs.readFileSync(path.join(root, manifestPath), 'utf8');
+    const { xml, previousTheme } = patchManifest(manifest);
+    files.set(manifestPath, Buffer.from(xml));
+
+    // Theme to switch to once the splash is gone: the activity's own theme,
+    // else what an earlier run recorded, else the application theme.
+    const valuesPath = path.join(res, 'values', 'splashkit.xml');
+    const earlier = fs.existsSync(path.join(root, valuesPath))
+      ? /postSplashScreenTheme">([^<]+)</.exec(
+          fs.readFileSync(path.join(root, valuesPath), 'utf8')
+        )?.[1]
+      : undefined;
+    const appTheme = /<application\b[^>]*android:theme="([^"]+)"/s.exec(
+      manifest
+    )?.[1];
+    const postSplashTheme =
+      previousTheme ?? earlier ?? appTheme ?? '@style/AppTheme';
+
+    files.set(
+      valuesPath,
+      Buffer.from(t.androidValues({ background, postSplashTheme }))
+    );
+    files.set(
+      path.join(res, 'values-night', 'splashkit.xml'),
+      darkBackground ? Buffer.from(t.androidNightValues(darkBackground)) : null
+    );
+
+    const activity = findFile(
+      path.join(root, androidMain, 'java'),
+      'MainActivity.kt'
+    );
+    if (!activity) {
+      throw new SplashkitError(
+        'ANDROID_MAIN_ACTIVITY_NOT_FOUND',
+        'MainActivity.kt not found under android/app/src/main/java.',
+        `Java activities aren't edited automatically: call \`Splashkit.install(this)\` before super.onCreate.`,
+        2
+      );
+    }
+    files.set(
+      path.relative(root, activity),
+      Buffer.from(patchMainActivity(fs.readFileSync(activity, 'utf8')))
+    );
+  }
+
+  if (platforms.includes('ios')) {
+    if (!iosDir) {
+      throw new SplashkitError(
+        'IOS_PROJECT_NOT_FOUND',
+        'No ios/<App>/LaunchScreen.storyboard found.',
+        'Pass --platforms android to skip iOS.',
+        2
+      );
+    }
+    const assets = path.join(iosDir, 'Images.xcassets');
+    if (!fs.existsSync(path.join(root, assets))) {
+      throw new SplashkitError(
+        'IOS_ASSETS_NOT_FOUND',
+        `${assets} not found.`,
+        'Add an asset catalog named Images.xcassets to the app target.',
+        2
+      );
+    }
+
+    const pngs: [string, Buffer][] = [];
+    for (const scale of [1, 2, 3]) {
+      pngs.push([
+        `logo@${scale}x.png`,
+        await render(logo, w * scale, h * scale),
+      ]);
+      if (darkLogo) {
+        pngs.push([
+          `logo-dark@${scale}x.png`,
+          await render(darkLogo, w * scale, h * scale),
+        ]);
+      }
+    }
+    // iOS caches launch screens: a new image name per new image makes a
+    // reinstall show the new one.
+    const hash = createHash('sha256');
+    for (const [, png] of pngs) hash.update(png);
+    const imageName = `SplashkitLogo-${hash.digest('hex').slice(0, 8)}`;
+    const imageset = path.join(assets, `${imageName}.imageset`);
+
+    for (const old of fs.readdirSync(path.join(root, assets))) {
+      if (
+        /^SplashkitLogo-.*\.imageset$/.test(old) &&
+        old !== `${imageName}.imageset`
+      ) {
+        for (const f of fs.readdirSync(path.join(root, assets, old))) {
+          files.set(path.join(assets, old, f), null);
+        }
+      }
+    }
+    for (const [name, png] of pngs) files.set(path.join(imageset, name), png);
+    files.set(
+      path.join(imageset, 'Contents.json'),
+      Buffer.from(t.iosImageset(Boolean(darkLogo)))
+    );
+    files.set(
+      path.join(assets, 'SplashkitBackground.colorset', 'Contents.json'),
+      Buffer.from(t.iosColorset(background, darkBackground))
+    );
+    files.set(
+      path.join(iosDir, 'LaunchScreen.storyboard'),
+      Buffer.from(
+        t.iosStoryboard({ imageName, width: w, height: h, background })
+      )
+    );
+  }
+
+  const changes: Change[] = [];
+  for (const [rel, content] of [...files].sort(([a], [b]) =>
+    a.localeCompare(b)
+  )) {
+    const abs = inside(root, rel);
+    const exists = fs.existsSync(abs);
+    if (content === null) {
+      if (exists) changes.push({ path: rel, action: 'delete' });
+      continue;
+    }
+    const action: Action = !exists
+      ? 'create'
+      : fs.readFileSync(abs).equals(content)
+        ? 'unchanged'
+        : 'update';
+    changes.push({ path: rel, action, content });
+  }
+  return { root, changes, warnings };
+}
+
+// ---------- apply / undo ----------
+
+type State = { version: 1; files: { path: string; before: string | null }[] };
+
+function removeEmptyDirs(root: string, rel: string) {
+  let dir = path.dirname(inside(root, rel));
+  while (dir.startsWith(root + path.sep) && fs.readdirSync(dir).length === 0) {
+    fs.rmdirSync(dir);
+    dir = path.dirname(dir);
+  }
+}
+
+export function apply(p: Plan): void {
+  const touched = p.changes.filter((c) => c.action !== 'unchanged');
+  if (touched.length === 0) return; // keep the earlier run undoable
+  const state: State = {
+    version: 1,
+    files: touched.map((c) => {
+      const abs = inside(p.root, c.path);
+      return {
+        path: c.path,
+        before: fs.existsSync(abs)
+          ? fs.readFileSync(abs).toString('base64')
+          : null,
+      };
+    }),
+  };
+  for (const c of touched) {
+    const abs = inside(p.root, c.path);
+    if (c.action === 'delete') {
+      fs.rmSync(abs);
+      removeEmptyDirs(p.root, c.path);
+    } else {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, c.content!);
+    }
+  }
+  const statePath = inside(p.root, STATE_FILE);
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, JSON.stringify(state) + '\n');
+}
+
+export function undo(projectRoot: string): Change[] {
+  const root = path.resolve(projectRoot);
+  const statePath = inside(root, STATE_FILE);
+  if (!fs.existsSync(statePath)) {
+    throw new SplashkitError(
+      'NOTHING_TO_UNDO',
+      'No earlier generate run to undo in this project.',
+      `Undo uses ${STATE_FILE}, written by the last generate that changed files.`
+    );
+  }
+  const state = JSON.parse(fs.readFileSync(statePath, 'utf8')) as State;
+  const changes: Change[] = [];
+  for (const f of state.files) {
+    const abs = inside(root, f.path);
+    if (f.before === null) {
+      if (fs.existsSync(abs)) {
+        fs.rmSync(abs);
+        removeEmptyDirs(root, f.path);
+      }
+      changes.push({ path: f.path, action: 'delete' });
+    } else {
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, Buffer.from(f.before, 'base64'));
+      changes.push({ path: f.path, action: 'update' });
+    }
+  }
+  fs.rmSync(statePath);
+  removeEmptyDirs(root, STATE_FILE);
+  return changes;
+}
