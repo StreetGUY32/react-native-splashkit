@@ -195,7 +195,5 @@
   "dependencies": {
     "sharp": "^0.35.6"
   },
-  "bin": {
-    "react-native-splashkit": "lib/cli/index.js"
-  }
+  "bin": "lib/cli/index.js"
 }

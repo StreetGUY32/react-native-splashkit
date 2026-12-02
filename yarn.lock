@@ -9702,6 +9702,8 @@ __metadata:
   dependenciesMeta:
     lefthook:
       built: true
+  bin:
+    react-native-splashkit: lib/cli/index.js
   languageName: unknown
   linkType: soft
 
