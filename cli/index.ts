@@ -1,0 +1,212 @@
+#!/usr/bin/env node
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { banner, shouldShowBanner } from './banner';
+import {
+  apply,
+  DEFAULT_LOGO_WIDTH,
+  plan,
+  SplashkitError,
+  undo,
+  type Change,
+  type Platform,
+  type Warning,
+} from './core';
+
+const HELP = `react-native-splashkit: native splash screens from one image
+
+Usage:
+  npx react-native-splashkit generate <logo.png|logo.svg> [options]
+  npx react-native-splashkit undo [--project-root <dir>]
+
+Generate options:
+  --background <hex>        Background colour (required), e.g. "#101010"
+  --dark-background <hex>   Background in dark mode
+  --dark-logo <file>        Logo to use in dark mode
+  --logo-width <n>          Logo width in dp/pt (default ${DEFAULT_LOGO_WIDTH})
+  --platforms <list>        ios,android (default: whichever folders exist)
+  --project-root <dir>      React Native project root (default: current folder)
+  --dry-run                 Show what would change, write nothing
+  --json                    Machine-readable output on stdout
+
+Examples:
+  npx react-native-splashkit generate assets/logo.svg --background "#ffffff" --dark-background "#000000"
+  npx react-native-splashkit generate logo.png --background "#101010" --dry-run --json
+
+Exit codes: 0 ok, 1 bad input, 2 project not as expected, 3 internal error.
+Undo reverts the last generate run that changed files.`;
+
+type Output = {
+  ok: boolean;
+  command?: string;
+  dryRun?: boolean;
+  changes?: { path: string; action: string }[];
+  warnings?: Warning[];
+  error?: { code: string; message: string; hint?: string };
+};
+
+function print(out: Output, json: boolean) {
+  if (json) {
+    process.stdout.write(JSON.stringify(out, null, 2) + '\n');
+    return;
+  }
+  if (out.error) {
+    process.stderr.write(`error ${out.error.code}: ${out.error.message}\n`);
+    if (out.error.hint) process.stderr.write(`  fix: ${out.error.hint}\n`);
+    return;
+  }
+  for (const w of out.warnings ?? []) {
+    process.stderr.write(`warning ${w.code}: ${w.message}\n`);
+  }
+  const changes = out.changes ?? [];
+  const changed = changes.filter((c) => c.action !== 'unchanged');
+  for (const c of changed)
+    process.stdout.write(`  ${c.action.padEnd(9)} ${c.path}\n`);
+  const verb = out.dryRun ? 'would change' : 'changed';
+  process.stdout.write(
+    changed.length === 0
+      ? 'Nothing to change: the splash is already up to date.\n'
+      : `${changed.length} file(s) ${verb}${changes.length > changed.length ? `, ${changes.length - changed.length} unchanged` : ''}.\n`
+  );
+}
+
+const list = (changes: Change[]) =>
+  changes.map(({ path: p, action }) => ({ path: p, action }));
+
+async function main(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      'background': { type: 'string' },
+      'dark-background': { type: 'string' },
+      'dark-logo': { type: 'string' },
+      'logo-width': { type: 'string' },
+      'platforms': { type: 'string' },
+      'project-root': { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      'json': { type: 'boolean' },
+      'help': { type: 'boolean', short: 'h' },
+      'version': { type: 'boolean', short: 'v' },
+    },
+  });
+  const json = Boolean(values.json);
+  const [command, logo] = positionals;
+  const projectRoot = values['project-root'] ?? process.cwd();
+
+  const version: string = require('../../package.json').version;
+  if (values.version) {
+    process.stdout.write(version + '\n');
+    return 0;
+  }
+  if (shouldShowBanner(json)) process.stdout.write(banner(version) + '\n');
+  if (values.help || !command) {
+    process.stdout.write(HELP + '\n');
+    return command || values.help ? 0 : 1;
+  }
+
+  if (command === 'undo') {
+    print({ ok: true, command, changes: list(undo(projectRoot)) }, json);
+    return 0;
+  }
+  if (command !== 'generate') {
+    throw new SplashkitError(
+      'UNKNOWN_COMMAND',
+      `Unknown command "${command}".`,
+      'Use generate or undo. See --help.'
+    );
+  }
+  if (!logo) {
+    throw new SplashkitError(
+      'MISSING_LOGO',
+      'No logo file given.',
+      'npx react-native-splashkit generate <logo.png|logo.svg> --background "#101010"'
+    );
+  }
+  if (!values.background) {
+    throw new SplashkitError(
+      'MISSING_BACKGROUND',
+      '--background is required.',
+      'Pass a hex colour, for example --background "#101010".'
+    );
+  }
+  let platforms: Platform[] | undefined;
+  if (values.platforms) {
+    platforms = values.platforms.split(',').map((p) => p.trim()) as Platform[];
+    const bad = platforms.filter((p) => p !== 'ios' && p !== 'android');
+    if (bad.length) {
+      throw new SplashkitError(
+        'INVALID_PLATFORM',
+        `Unknown platform: ${bad.join(', ')}.`,
+        'Use --platforms ios, --platforms android or --platforms ios,android.'
+      );
+    }
+  }
+
+  const p = await plan({
+    projectRoot,
+    logo: path.resolve(logo),
+    darkLogo: values['dark-logo'] && path.resolve(values['dark-logo']),
+    background: values.background,
+    darkBackground: values['dark-background'],
+    logoWidth: values['logo-width']
+      ? Number(values['logo-width'])
+      : DEFAULT_LOGO_WIDTH,
+    platforms,
+  });
+  const dryRun = Boolean(values['dry-run']);
+  if (!dryRun) apply(p);
+  print(
+    {
+      ok: true,
+      command,
+      dryRun,
+      changes: list(p.changes),
+      warnings: p.warnings,
+    },
+    json
+  );
+  return 0;
+}
+
+const argv = process.argv.slice(2);
+main(argv).then(
+  (code) => process.exit(code),
+  (e: unknown) => {
+    const json = argv.includes('--json');
+    if (e instanceof SplashkitError) {
+      print(
+        {
+          ok: false,
+          error: { code: e.code, message: e.message, hint: e.hint },
+        },
+        json
+      );
+      process.exit(e.exitCode);
+    }
+    // parseArgs throws TypeError with code ERR_PARSE_ARGS_* for bad flags.
+    const code = (e as { code?: string }).code;
+    if (code?.startsWith('ERR_PARSE_ARGS')) {
+      print(
+        {
+          ok: false,
+          error: {
+            code: 'INVALID_ARGS',
+            message: (e as Error).message,
+            hint: 'See --help.',
+          },
+        },
+        json
+      );
+      process.exit(1);
+    }
+    print(
+      {
+        ok: false,
+        error: { code: 'INTERNAL', message: String((e as Error)?.stack ?? e) },
+      },
+      json
+    );
+    process.exit(3);
+  }
+);

@@ -33,4 +33,6 @@ android {
 
 dependencies {
   implementation "com.facebook.react:react-android"
+  // api: the app theme Theme.Splashkit extends Theme.SplashScreen from this library
+  api "androidx.core:core-splashscreen:1.2.0"
 }
