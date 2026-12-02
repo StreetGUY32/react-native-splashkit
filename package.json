@@ -176,7 +176,7 @@
           "name": "angular"
         },
         "infile": "CHANGELOG.md",
-        "header": "# Changelog"
+        "header": "# Changelog\n\nAll notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time."
       }
     }
   },
