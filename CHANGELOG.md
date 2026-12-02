@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format is based on 
 
 ## [Unreleased]
 
+## [0.0.1] - 2026-12-03
+
+Placeholder release that reserves the package name. Not usable yet.
+
 ### Added
 - Project scaffold: TurboModule (Kotlin + Obj-C++), example app, CI, release workflow with npm provenance.
 - License, contributing guide, code of conduct, security policy, issue and PR templates.
