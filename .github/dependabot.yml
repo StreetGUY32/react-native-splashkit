@@ -18,6 +18,11 @@ updates:
       # upgrade both together.
       - dependency-name: '@react-native-community/cli*'
         update-types: ['version-update:semver-major']
+      # @react-native/jest-preset is built on Jest 29; move with it.
+      - dependency-name: 'jest'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@jest/*'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: bundler # CocoaPods tooling for the example app
     directory: /example
