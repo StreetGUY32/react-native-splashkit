@@ -29,6 +29,14 @@ You give it one image and a background colour. It works out what each platform a
 npx react-native-splashkit generate logo.svg --background "#101010"   # planned
 ```
 
+Want a full-screen picture instead of a logo? Use `--mode full`:
+
+```sh
+npx react-native-splashkit generate splash.jpg --mode full
+```
+
+The image fills the screen and is cropped, never stretched, so keep important content near the centre: landscape and foldable screens crop the most. On iOS it is the launch screen itself. On Android the system splash can only show a colour, so you see the background colour (by default the image's main colour) for a moment, then the image until you call `hide()`.
+
 ## Features
 
 Planned for the first versions:
