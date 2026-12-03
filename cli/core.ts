@@ -9,15 +9,20 @@ import sharp from 'sharp';
 import * as t from './templates';
 
 export type Platform = 'ios' | 'android';
+export type Mode = 'logo' | 'full';
 
 export type GenerateOptions = {
   projectRoot: string;
+  /** The logo, or in full mode the full-screen image. */
   logo: string;
   darkLogo?: string;
-  background: string;
+  /** Full mode defaults it to the image's dominant colour. */
+  background?: string;
   darkBackground?: string;
-  /** Logo width in dp (Android) and pt (iOS). */
+  /** Logo width in dp (Android) and pt (iOS). Ignored in full mode. */
   logoWidth: number;
+  /** logo (default): logo centred on a colour. full: image fills the screen. */
+  mode?: Mode;
   /** Defaults to every platform folder found in the project. */
   platforms?: Platform[];
 };
@@ -49,6 +54,8 @@ const ANDROID_DENSITIES = {
   xxhdpi: 3,
   xxxhdpi: 4,
 } as const;
+// Longest side of a full image: the tallest iPhone screen (1320×2868 px).
+const FULL_MAX_PX = 2868;
 const THEME = '@style/Theme.Splashkit';
 const STATE_FILE = '.splashkit/last-run.json';
 
@@ -84,7 +91,7 @@ async function readImage(file: string, flag: string): Promise<Source> {
     throw new SplashkitError(
       'IMAGE_NOT_FOUND',
       `${flag} file not found: ${file}`,
-      'Pass the path to a PNG or SVG file.'
+      'Pass the path to a PNG, JPEG or SVG file.'
     );
   }
   const bytes = fs.readFileSync(file);
@@ -95,14 +102,18 @@ async function readImage(file: string, flag: string): Promise<Source> {
     throw new SplashkitError(
       'IMAGE_UNREADABLE',
       `${flag} could not be read as an image: ${file}`,
-      'Use a PNG or SVG file.'
+      'Use a PNG, JPEG or SVG file.'
     );
   }
-  if (!meta.width || !meta.height || !['png', 'svg'].includes(meta.format)) {
+  if (
+    !meta.width ||
+    !meta.height ||
+    !['png', 'jpeg', 'svg'].includes(meta.format)
+  ) {
     throw new SplashkitError(
       'IMAGE_UNSUPPORTED',
-      `${flag} must be a PNG or SVG (got ${meta.format ?? 'unknown'}).`,
-      'Export the logo as PNG (at least 400 px wide) or SVG.'
+      `${flag} must be a PNG, JPEG or SVG (got ${meta.format ?? 'unknown'}).`,
+      'Export it as PNG (at least 400 px wide) or SVG.'
     );
   }
   return {
@@ -275,23 +286,49 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
   const warnings: Warning[] = [];
   const files = new Map<string, Buffer | null>(); // null = delete
 
-  const background = parseColor(opts.background, '--background');
-  const darkBackground = opts.darkBackground
-    ? parseColor(opts.darkBackground, '--dark-background')
-    : undefined;
-  const logo = await readImage(opts.logo, 'logo');
+  if (opts.mode && opts.mode !== 'logo' && opts.mode !== 'full') {
+    throw new SplashkitError(
+      'INVALID_MODE',
+      `Unknown mode "${opts.mode}".`,
+      'Use --mode logo or --mode full.'
+    );
+  }
+  const full = opts.mode === 'full';
+  const logo = await readImage(opts.logo, full ? 'image' : 'logo');
   const darkLogo = opts.darkLogo
     ? await readImage(opts.darkLogo, '--dark-logo')
     : undefined;
+  // ponytail: dominant colour of the light image only; pass --dark-background for dark mode.
+  const stats = full && !opts.background && (await sharp(logo.bytes).stats());
+  if (!opts.background && !(stats && stats.isOpaque)) {
+    throw new SplashkitError(
+      'MISSING_BACKGROUND',
+      full
+        ? '--background is required when the image has transparent pixels.'
+        : '--background is required.',
+      'Pass a hex colour, for example --background "#101010".'
+    );
+  }
+  const background = opts.background
+    ? parseColor(opts.background, '--background')
+    : (stats as sharp.Stats).dominant;
+  const darkBackground = opts.darkBackground
+    ? parseColor(opts.darkBackground, '--dark-background')
+    : undefined;
 
-  if (!Number.isInteger(opts.logoWidth) || opts.logoWidth < 1) {
+  if (!full && (!Number.isInteger(opts.logoWidth) || opts.logoWidth < 1)) {
     throw new SplashkitError(
       'INVALID_LOGO_WIDTH',
       `--logo-width must be a positive whole number (got ${opts.logoWidth}).`,
       `The default is ${DEFAULT_LOGO_WIDTH}.`
     );
   }
-  const w = opts.logoWidth;
+  // Full mode: w×h is the image in pixels (SVG rendered at the cap, bitmaps never enlarged).
+  const fullScale = Math.min(
+    logo.isSvg ? Infinity : 1,
+    FULL_MAX_PX / Math.max(logo.width, logo.height)
+  );
+  const w = full ? Math.round(logo.width * fullScale) : opts.logoWidth;
   const h = Math.round((w * logo.height) / logo.width);
 
   const iosDir = findIosAppDir(root);
@@ -312,10 +349,15 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
   }
 
   for (const [src, flag] of [
-    [logo, 'logo'],
+    [logo, full ? 'image' : 'logo'],
     [darkLogo, '--dark-logo'],
   ] as const) {
-    if (src && !src.isSvg && src.width < w * 4) {
+    if (full && src && !src.isSvg && Math.max(src.width, src.height) < 2000) {
+      warnings.push({
+        code: 'IMAGE_LOW_RESOLUTION',
+        message: `${flag} is ${src.width}×${src.height} px; at least 2000 px on the long side (or an SVG) keeps it sharp on large phones and tablets.`,
+      });
+    } else if (!full && src && !src.isSvg && src.width < w * 4) {
       warnings.push({
         code: 'LOGO_LOW_RESOLUTION',
         message: `${flag} is ${src.width} px wide; ${w * 4} px or an SVG keeps it sharp on the densest screens.`,
@@ -335,7 +377,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     const maxW = Math.floor(
       ANDROID_SAFE_CIRCLE_DP / Math.sqrt(1 + (h / w) ** 2)
     );
-    if (w > maxW) {
+    if (!full && w > maxW) {
       throw new SplashkitError(
         'LOGO_TOO_LARGE_FOR_ANDROID',
         `A ${w}×${h} dp logo does not fit Android's 192 dp splash circle; its corners would be cut off.`,
@@ -344,15 +386,31 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     }
 
     const res = path.join(androidMain, 'res');
+    // Each mode deletes the other mode's files: the runtime picks the mode by which drawable exists.
     for (const [q, scale] of Object.entries(ANDROID_DENSITIES)) {
       files.set(
         path.join(res, `drawable-${q}`, 'splashkit_logo.png'),
-        await androidIcon(logo, w, h, scale)
+        full ? null : await androidIcon(logo, w, h, scale)
       );
       files.set(
         path.join(res, `drawable-night-${q}`, 'splashkit_logo.png'),
-        darkLogo ? await androidIcon(darkLogo, w, h, scale) : null
+        darkLogo && !full ? await androidIcon(darkLogo, w, h, scale) : null
       );
+    }
+    files.set(
+      path.join(res, 'drawable-nodpi', 'splashkit_image.png'),
+      full ? await render(logo, w, h) : null
+    );
+    files.set(
+      path.join(res, 'drawable-night-nodpi', 'splashkit_image.png'),
+      darkLogo && full ? await render(darkLogo, w, h) : null
+    );
+    if (full) {
+      warnings.push({
+        code: 'ANDROID_TWO_STAGE',
+        message:
+          'Android draws its own splash first (background colour only), then the full image once the app starts. It cannot show a full image natively.',
+      });
     }
 
     const manifestPath = path.join(androidMain, 'AndroidManifest.xml');
@@ -376,7 +434,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
 
     files.set(
       valuesPath,
-      Buffer.from(t.androidValues({ background, postSplashTheme }))
+      Buffer.from(t.androidValues({ background, postSplashTheme, full }))
     );
     files.set(
       path.join(res, 'values-night', 'splashkit.xml'),
@@ -421,7 +479,11 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     }
 
     const pngs: [string, Buffer][] = [];
-    for (const scale of [1, 2, 3]) {
+    if (full) {
+      pngs.push(['image.png', await render(logo, w, h)]);
+      if (darkLogo) pngs.push(['image-dark.png', await render(darkLogo, w, h)]);
+    }
+    for (const scale of full ? [] : [1, 2, 3]) {
       pngs.push([
         `logo@${scale}x.png`,
         await render(logo, w * scale, h * scale),
@@ -437,12 +499,12 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     // reinstall show the new one.
     const hash = createHash('sha256');
     for (const [, png] of pngs) hash.update(png);
-    const imageName = `SplashkitLogo-${hash.digest('hex').slice(0, 8)}`;
+    const imageName = `Splashkit${full ? 'Image' : 'Logo'}-${hash.digest('hex').slice(0, 8)}`;
     const imageset = path.join(assets, `${imageName}.imageset`);
 
     for (const old of fs.readdirSync(path.join(root, assets))) {
       if (
-        /^SplashkitLogo-.*\.imageset$/.test(old) &&
+        /^Splashkit(Logo|Image)-.*\.imageset$/.test(old) &&
         old !== `${imageName}.imageset`
       ) {
         for (const f of fs.readdirSync(path.join(root, assets, old))) {
@@ -453,7 +515,11 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     for (const [name, png] of pngs) files.set(path.join(imageset, name), png);
     files.set(
       path.join(imageset, 'Contents.json'),
-      Buffer.from(t.iosImageset(Boolean(darkLogo)))
+      Buffer.from(
+        full
+          ? t.iosFullImageset(Boolean(darkLogo))
+          : t.iosImageset(Boolean(darkLogo))
+      )
     );
     files.set(
       path.join(assets, 'SplashkitBackground.colorset', 'Contents.json'),
@@ -462,7 +528,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     files.set(
       path.join(iosDir, 'LaunchScreen.storyboard'),
       Buffer.from(
-        t.iosStoryboard({ imageName, width: w, height: h, background })
+        t.iosStoryboard({ imageName, width: w, height: h, background, full })
       )
     );
   }

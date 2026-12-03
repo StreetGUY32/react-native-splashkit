@@ -9,6 +9,7 @@ import {
   SplashkitError,
   undo,
   type Change,
+  type Mode,
   type Platform,
   type Warning,
 } from './core';
@@ -17,12 +18,17 @@ const HELP = `react-native-splashkit: native splash screens from one image
 
 Usage:
   npx react-native-splashkit generate <logo.png|logo.svg> [options]
+  npx react-native-splashkit generate <image.png|jpg|svg> --mode full [options]
   npx react-native-splashkit undo [--project-root <dir>]
 
 Generate options:
-  --background <hex>        Background colour (required), e.g. "#101010"
+  --mode <logo|full>        logo (default): logo centred on a colour.
+                            full: image fills the screen (cropped to fit; Android
+                            shows the background colour first, then the image)
+  --background <hex>        Background colour, e.g. "#101010" (required in logo
+                            mode; full mode defaults to the image's main colour)
   --dark-background <hex>   Background in dark mode
-  --dark-logo <file>        Logo to use in dark mode
+  --dark-logo <file>        Logo (or full image) to use in dark mode
   --logo-width <n>          Logo width in dp/pt (default ${DEFAULT_LOGO_WIDTH})
   --platforms <list>        ios,android (default: whichever folders exist)
   --project-root <dir>      React Native project root (default: current folder)
@@ -32,6 +38,7 @@ Generate options:
 Examples:
   npx react-native-splashkit generate assets/logo.svg --background "#ffffff" --dark-background "#000000"
   npx react-native-splashkit generate logo.png --background "#101010" --dry-run --json
+  npx react-native-splashkit generate splash.jpg --mode full
 
 Exit codes: 0 ok, 1 bad input, 2 project not as expected, 3 internal error.
 Undo reverts the last generate run that changed files.`;
@@ -78,6 +85,7 @@ async function main(argv: string[]): Promise<number> {
     args: argv,
     allowPositionals: true,
     options: {
+      'mode': { type: 'string' },
       'background': { type: 'string' },
       'dark-background': { type: 'string' },
       'dark-logo': { type: 'string' },
@@ -123,13 +131,6 @@ async function main(argv: string[]): Promise<number> {
       'npx react-native-splashkit generate <logo.png|logo.svg> --background "#101010"'
     );
   }
-  if (!values.background) {
-    throw new SplashkitError(
-      'MISSING_BACKGROUND',
-      '--background is required.',
-      'Pass a hex colour, for example --background "#101010".'
-    );
-  }
   let platforms: Platform[] | undefined;
   if (values.platforms) {
     platforms = values.platforms.split(',').map((p) => p.trim()) as Platform[];
@@ -148,6 +149,7 @@ async function main(argv: string[]): Promise<number> {
     logo: path.resolve(logo),
     darkLogo: values['dark-logo'] && path.resolve(values['dark-logo']),
     background: values.background,
+    mode: values.mode as Mode | undefined,
     darkBackground: values['dark-background'],
     logoWidth: values['logo-width']
       ? Number(values['logo-width'])

@@ -112,6 +112,57 @@ describe('generate', () => {
     ).toHaveLength(1);
   });
 
+  it('full mode swaps the logo for a full image, and undo swaps it back', async () => {
+    apply(await plan(opts));
+    const image = path.join(root, 'image.svg');
+    fs.writeFileSync(image, LOGO_SVG.replace(' rx="20"', '')); // opaque
+    const logoMode = snapshot(root);
+    logoMode.delete('.splashkit/last-run.json'); // undo only goes back one run
+    const full = {
+      ...opts,
+      logo: image,
+      background: undefined,
+      mode: 'full' as const,
+    };
+
+    const p = await plan(full);
+    expect(p.warnings.map((w) => w.code)).toContain('ANDROID_TWO_STAGE');
+    apply(p);
+    const res = path.join(root, 'android/app/src/main/res');
+    const png = await sharp(
+      path.join(res, 'drawable-nodpi/splashkit_image.png')
+    ).metadata();
+    expect([png.width, png.height]).toEqual([2868, 1434]); // SVG rendered at the cap
+    expect(fs.existsSync(path.join(res, 'drawable-xxxhdpi'))).toBe(false);
+    const values = fs.readFileSync(
+      path.join(res, 'values/splashkit.xml'),
+      'utf8'
+    );
+    expect(values).toContain('@android:color/transparent');
+    expect(values).toMatch(/>#7.3.E.</); // ~#7C3AED, the image's dominant colour (binned)
+    const ios = path.join(root, 'ios/SplashkitExample');
+    expect(
+      fs.readFileSync(path.join(ios, 'LaunchScreen.storyboard'), 'utf8')
+    ).toContain('scaleAspectFill');
+    expect(
+      fs
+        .readdirSync(path.join(ios, 'Images.xcassets'))
+        .filter((d) => /^Splashkit(Logo|Image)-/.test(d))
+    ).toEqual([expect.stringMatching(/^SplashkitImage-/)]);
+
+    const again = await plan(full);
+    expect(again.changes.filter((c) => c.action !== 'unchanged')).toEqual([]);
+    undo(root);
+    expect(snapshot(root)).toEqual(logoMode);
+  });
+
+  it('full mode needs --background for a transparent image', async () => {
+    // LOGO_SVG has transparent rounded corners: no dominant colour to fall back on.
+    await expect(
+      plan({ ...opts, background: undefined, mode: 'full' })
+    ).rejects.toMatchObject({ code: 'MISSING_BACKGROUND' });
+  });
+
   it('dry run writes nothing', async () => {
     const before = snapshot(root);
     await plan(opts);

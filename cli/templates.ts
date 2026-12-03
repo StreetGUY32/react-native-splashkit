@@ -20,14 +20,19 @@ export function hex(c: Rgb): string {
 export function androidValues(opts: {
   background: Rgb;
   postSplashTheme: string;
+  /** Full mode: no icon; the runtime puts the image up as soon as the app starts. */
+  full: boolean;
 }): string {
+  const icon = opts.full
+    ? '@android:color/transparent'
+    : '@drawable/splashkit_logo';
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${GENERATED_NOTE} -->
 <resources>
     <color name="splashkit_background">${hex(opts.background)}</color>
     <style name="Theme.Splashkit" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splashkit_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splashkit_logo</item>
+        <item name="windowSplashScreenAnimatedIcon">${icon}</item>
         <item name="postSplashScreenTheme">${opts.postSplashTheme}</item>
     </style>
 </resources>
@@ -102,17 +107,56 @@ export function iosImageset(hasDark: boolean): string {
   );
 }
 
-// Logo centred on the whole screen (not the safe area), so it sits in the
-// same place as Android's system splash icon and the JS overlay.
+// One image, no scales: an aspect-fill view samples whatever pixels it has.
+export function iosFullImageset(hasDark: boolean): string {
+  const images: object[] = [{ filename: 'image.png', idiom: 'universal' }];
+  if (hasDark) {
+    images.push({
+      appearances: [{ appearance: 'luminosity', value: 'dark' }],
+      filename: 'image-dark.png',
+      idiom: 'universal',
+    });
+  }
+  return (
+    JSON.stringify(
+      { images, info: { author: 'react-native-splashkit', version: 1 } },
+      null,
+      2
+    ) + '\n'
+  );
+}
+
+// Logo mode: logo centred on the whole screen (not the safe area), so it sits
+// in the same place as Android's system splash icon and the JS overlay.
+// Full mode: image pinned to every edge, aspect fill (cropped, never stretched).
 export function iosStoryboard(opts: {
   imageName: string;
   width: number;
   height: number;
   background: Rgb;
+  full: boolean;
 }): string {
-  const { imageName, width, height, background: c } = opts;
+  const { imageName, width, height, background: c, full } = opts;
   const w = String(width);
   const h = String(height);
+  const imageView = full
+    ? `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                            </imageView>`
+    : `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
+                                <rect key="frame" x="${(393 - width) / 2}" y="${(852 - height) / 2}" width="${w}" height="${h}"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" constant="${w}" id="spk-wd-th1"/>
+                                    <constraint firstAttribute="height" constant="${h}" id="spk-ht-hg1"/>
+                                </constraints>
+                            </imageView>`;
+  const constraints = full
+    ? `<constraint firstItem="spk-lo-go1" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="spk-tp-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="spk-bt-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="spk-ld-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="spk-tr-001"/>`
+    : `<constraint firstItem="spk-lo-go1" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="spk-cx-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="spk-cy-001"/>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- ${GENERATED_NOTE} -->
 <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
@@ -131,18 +175,11 @@ export function iosStoryboard(opts: {
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
-                                <rect key="frame" x="${(393 - width) / 2}" y="${(852 - height) / 2}" width="${w}" height="${h}"/>
-                                <constraints>
-                                    <constraint firstAttribute="width" constant="${w}" id="spk-wd-th1"/>
-                                    <constraint firstAttribute="height" constant="${h}" id="spk-ht-hg1"/>
-                                </constraints>
-                            </imageView>
+                            ${imageView}
                         </subviews>
                         <color key="backgroundColor" name="SplashkitBackground"/>
                         <constraints>
-                            <constraint firstItem="spk-lo-go1" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="spk-cx-001"/>
-                            <constraint firstItem="spk-lo-go1" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="spk-cy-001"/>
+                            ${constraints}
                         </constraints>
                     </view>
                 </viewController>
