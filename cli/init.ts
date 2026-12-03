@@ -2,6 +2,7 @@
 // inputs once (saved to splashkit.config.json), checks each one, generates,
 // then says how to see the result.
 
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -19,6 +20,7 @@ import {
   readImage,
   SplashkitError,
 } from './core';
+import { preview } from './preview';
 
 // ESM-only package; the CLI is CommonJS.
 type Clack = typeof import('@clack/prompts');
@@ -42,6 +44,28 @@ async function step<T>(
   }
 }
 
+/** Exits on Ctrl+C / Esc, so callers only see real answers. */
+function answer<T>(p: Clack, value: T): Exclude<T, symbol> {
+  if (p.isCancel(value)) {
+    p.cancel('Setup cancelled. Nothing was written to the native projects.');
+    process.exit(1);
+  }
+  return value as Exclude<T, symbol>;
+}
+
+/** Opens a file in the OS default app; best effort, the path is printed anyway. */
+function openFile(file: string) {
+  const [cmd, args] =
+    process.platform === 'darwin'
+      ? ['open', [file]]
+      : process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', file]] // '' is start's window title
+        : ['xdg-open', [file]];
+  spawn(cmd, args, { detached: true, stdio: 'ignore' })
+    .on('error', () => {})
+    .unref();
+}
+
 function colourError(value: string | undefined): string | undefined {
   try {
     parseColor(value ?? '', 'Colour');
@@ -52,17 +76,11 @@ function colourError(value: string | undefined): string | undefined {
 }
 
 async function promptConfig(p: Clack, root: string): Promise<Config> {
-  const answer = <T>(value: T): Exclude<T, symbol> => {
-    if (p.isCancel(value)) {
-      p.cancel('Setup cancelled. Nothing was written.');
-      process.exit(1);
-    }
-    return value as Exclude<T, symbol>;
-  };
+  const ask = <T>(value: T) => answer(p, value);
   // Asks for an image path until it points at a readable PNG, JPEG or SVG.
   const image = async (message: string): Promise<string> => {
     for (;;) {
-      const abs = answer(
+      const abs = ask(
         await p.path({
           message,
           root,
@@ -81,7 +99,7 @@ async function promptConfig(p: Clack, root: string): Promise<Config> {
     }
   };
 
-  const mode = answer(
+  const mode = ask(
     await p.select({
       message: 'Which splash style?',
       options: [
@@ -105,7 +123,7 @@ async function promptConfig(p: Clack, root: string): Promise<Config> {
       full ? 'Pick the full-screen image' : 'Pick the logo (PNG or SVG)'
     ),
   };
-  const background = answer(
+  const background = ask(
     await p.text({
       message: 'Background colour',
       placeholder: full ? 'Enter: the image’s main colour' : '#101010',
@@ -114,7 +132,7 @@ async function promptConfig(p: Clack, root: string): Promise<Config> {
   );
   if (background) config.background = background;
   if (
-    answer(
+    ask(
       await p.confirm({
         message: 'Different look in dark mode?',
         initialValue: false,
@@ -124,7 +142,7 @@ async function promptConfig(p: Clack, root: string): Promise<Config> {
     config.darkImage = await image(
       `Pick the dark mode ${full ? 'image' : 'logo'}`
     );
-    config.darkBackground = answer(
+    config.darkBackground = ask(
       await p.text({
         message: 'Dark mode background colour',
         placeholder: '#000000',
@@ -188,6 +206,26 @@ export async function runInit(root: string): Promise<void> {
     );
   }
   const result = await step(p, 'Generating splash assets', () => plan(opts));
+  for (const w of result.warnings) p.log.warn(w.message);
+  // A native splash takes a rebuild to see: show it first, while saying no is free.
+  if (process.stdin.isTTY && process.stdout.isTTY) {
+    const files = await step(
+      p,
+      'Rendering a preview',
+      () => preview(root, result.inputs),
+      (f) => `Preview saved: ${path.dirname(f[0]!)}/ (${f.length} images)`
+    );
+    const confirm = async (message: string) =>
+      answer(p, await p.confirm({ message, initialValue: true }));
+    if (await confirm('Open the phone preview?'))
+      openFile(path.join(root, files[0]!));
+    if (!(await confirm('Write the splash into the native projects?'))) {
+      p.outro(
+        `Nothing written to the native projects. Edit ${CONFIG_FILE}, then run init or generate again.`
+      );
+      return;
+    }
+  }
   const changed = result.changes.filter((c) => c.action !== 'unchanged');
   await step(
     p,
@@ -198,7 +236,6 @@ export async function runInit(root: string): Promise<void> {
         ? `Wrote ${changed.length} file(s) into the native projects`
         : 'Native projects already up to date'
   );
-  for (const w of result.warnings) p.log.warn(w.message);
 
   const android = result.changes.some((c) => c.path.startsWith('android'));
   const ios = result.changes.some((c) => c.path.startsWith('ios'));

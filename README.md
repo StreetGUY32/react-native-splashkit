@@ -29,7 +29,7 @@ You give it one image and a background colour. It works out what each platform a
 npx react-native-splashkit generate logo.svg --background "#101010"   # planned
 ```
 
-New to native splash screens? Run the guided setup. It asks for your image and colours, saves them to `splashkit.config.json`, checks each one, generates everything and tells you how to see the result:
+New to native splash screens? Run the guided setup. It asks for your image and colours, saves them to `splashkit.config.json`, checks each one, shows you a preview, and only after you say yes writes the native files and tells you how to see the result:
 
 ```sh
 npx react-native-splashkit init
