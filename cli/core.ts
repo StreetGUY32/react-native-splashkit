@@ -31,7 +31,23 @@ export type GenerateOptions = {
 export type Action = 'create' | 'update' | 'delete' | 'unchanged';
 export type Change = { path: string; action: Action; content?: Buffer };
 export type Warning = { code: string; message: string };
-export type Plan = { root: string; changes: Change[]; warnings: Warning[] };
+/** What the splash shows, after flags, config and defaults are resolved. */
+export type Inputs = {
+  full: boolean;
+  logo: Source;
+  darkLogo?: Source;
+  background: t.Rgb;
+  darkBackground?: t.Rgb;
+  /** Logo mode: logo box in dp. Full mode: image size in px. */
+  w: number;
+  h: number;
+};
+export type Plan = {
+  root: string;
+  changes: Change[];
+  warnings: Warning[];
+  inputs: Inputs;
+};
 
 export class SplashkitError extends Error {
   constructor(
@@ -85,7 +101,12 @@ export function parseColor(value: string, flag: string): t.Rgb {
   };
 }
 
-type Source = { bytes: Buffer; isSvg: boolean; width: number; height: number };
+export type Source = {
+  bytes: Buffer;
+  isSvg: boolean;
+  width: number;
+  height: number;
+};
 
 export async function readImage(file: string, flag: string): Promise<Source> {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -126,7 +147,11 @@ export async function readImage(file: string, flag: string): Promise<Source> {
 }
 
 /** Renders the source to exactly w×h pixels, keeping its aspect ratio. */
-async function render(src: Source, w: number, h: number): Promise<Buffer> {
+export async function render(
+  src: Source,
+  w: number,
+  h: number
+): Promise<Buffer> {
   const img = src.isSvg
     ? // SVG metadata is at 72 dpi: render at the density that hits the target size.
       sharp(src.bytes, {
@@ -576,7 +601,12 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
         : 'update';
     changes.push({ path: rel, action, content });
   }
-  return { root, changes, warnings };
+  return {
+    root,
+    changes,
+    warnings,
+    inputs: { full, logo, darkLogo, background, darkBackground, w, h },
+  };
 }
 
 // ---------- apply / undo ----------

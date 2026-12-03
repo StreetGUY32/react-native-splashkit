@@ -15,6 +15,7 @@ import {
   undo,
   type GenerateOptions,
 } from '../core';
+import { preview } from '../preview';
 
 const EXAMPLE = path.join(__dirname, '..', '..', 'example');
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" rx="20" fill="#7c3aed"/></svg>`;
@@ -200,6 +201,76 @@ describe('generate', () => {
     await expect(plan({ ...opts, background: 'blue' })).rejects.toBeInstanceOf(
       SplashkitError
     );
+  });
+});
+
+describe('preview', () => {
+  const pixel = async (file: string, x: number, y: number) => {
+    const { data, info } = await sharp(path.join(root, file))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const i = (y * info.width + x) * info.channels;
+    return [info.width, info.height, data[i], data[i + 1], data[i + 2]];
+  };
+
+  it('renders each screen size light and dark, and changes no project file', async () => {
+    const before = snapshot(root);
+    const files = await preview(root, (await plan(opts)).inputs);
+    expect(files).toHaveLength(6);
+    // Phone 393×852 dp at 2x: the logo centred, the background in the corner.
+    expect(await pixel('.splashkit/preview/phone-light.png', 393, 852)).toEqual(
+      [786, 1704, 0x7c, 0x3a, 0xed]
+    );
+    expect(await pixel('.splashkit/preview/phone-light.png', 0, 0)).toEqual([
+      786, 1704, 0x10, 0x10, 0x10,
+    ]);
+    expect(await pixel('.splashkit/preview/tablet-dark.png', 0, 0)).toEqual([
+      1668, 2388, 0, 0, 0,
+    ]);
+    // Logo 100 dp wide at 2x: 200 px centred on 786, so x 293..492.
+    expect(
+      (await pixel('.splashkit/preview/phone-light.png', 290, 852))[2]
+    ).toBe(0x10);
+    expect(
+      (await pixel('.splashkit/preview/phone-light.png', 296, 852))[2]
+    ).toBe(0x7c);
+    const after = snapshot(root);
+    for (const f of after.keys())
+      if (f.startsWith('.splashkit/')) after.delete(f);
+    expect(after).toEqual(before);
+  });
+
+  it('skips dark when no dark option is set, and drops stale files', async () => {
+    await preview(root, (await plan(opts)).inputs);
+    await preview(
+      root,
+      (await plan({ ...opts, darkBackground: undefined })).inputs
+    );
+    expect(
+      fs.readdirSync(path.join(root, '.splashkit/preview')).sort()
+    ).toEqual([
+      '.gitignore',
+      'foldable-light.png',
+      'phone-light.png',
+      'tablet-light.png',
+    ]);
+  });
+
+  it('clips a logo larger than the screen, as the device does', async () => {
+    const inputs = { ...(await plan(opts)).inputs, w: 1000, h: 500 };
+    await preview(root, inputs);
+    expect(await pixel('.splashkit/preview/phone-light.png', 0, 852)).toEqual([
+      786, 1704, 0x7c, 0x3a, 0xed,
+    ]);
+  });
+
+  it('full mode crops the image to fill the screen', async () => {
+    fs.writeFileSync(opts.logo, LOGO_SVG.replace(' rx="20"', ''));
+    await preview(root, (await plan({ ...opts, mode: 'full' })).inputs);
+    // A 2:1 image on a tall phone: cropped at the sides, no background left.
+    expect(await pixel('.splashkit/preview/phone-light.png', 0, 0)).toEqual([
+      786, 1704, 0x7c, 0x3a, 0xed,
+    ]);
   });
 });
 
