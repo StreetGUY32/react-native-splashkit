@@ -13,6 +13,16 @@ updates:
       dependencies:
         dependency-type: production
     open-pull-requests-limit: 3
+    ignore:
+      # The React Native CLI's major version follows React Native's (0.88 uses CLI 20);
+      # upgrade both together.
+      - dependency-name: '@react-native-community/cli*'
+        update-types: ['version-update:semver-major']
+      # @react-native/jest-preset is built on Jest 29; move with it.
+      - dependency-name: 'jest'
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@jest/*'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: bundler # CocoaPods tooling for the example app
     directory: /example
