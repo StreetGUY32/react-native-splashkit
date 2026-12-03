@@ -1,12 +1,27 @@
-import { Text, View, StyleSheet } from 'react-native';
-import { multiply } from 'react-native-splashkit';
-
-const result = multiply(3, 7);
+import { useEffect, useState } from 'react';
+import { Button, StyleSheet, Text, View } from 'react-native';
+import { hide, isVisible, show } from 'react-native-splashkit';
 
 export default function App() {
+  const [visible, setVisible] = useState(isVisible());
+
+  useEffect(() => {
+    hide({ fade: true }).then(() => setVisible(isVisible()));
+  }, []);
+
+  const reshow = async () => {
+    await show();
+    setVisible(isVisible());
+    setTimeout(
+      () => hide({ fade: true }).then(() => setVisible(isVisible())),
+      1500
+    );
+  };
+
   return (
     <View style={styles.container}>
-      <Text>Result: {result}</Text>
+      <Text>Splash visible: {String(visible)}</Text>
+      <Button title="Show splash for 1.5 s" onPress={reshow} />
     </View>
   );
 }
