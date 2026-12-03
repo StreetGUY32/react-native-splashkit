@@ -58,6 +58,20 @@ The generator edits your native projects, so it is built to be predictable:
 
 Not published yet.
 
+## Usage
+
+The splash stays up until you hide it.
+
+```ts
+import { hide, isVisible, show } from 'react-native-splashkit';
+
+await hide({ fade: true }); // when your first screen is ready
+await show(); // cover the app again, e.g. before an OTA reload
+isVisible(); // true while the splash is up
+```
+
+`hide()` resolves once hiding has started; the fade takes about 220 ms. iOS needs no native edits. Android needs one line in `MainActivity.onCreate`, which `generate` adds for you.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and commands.
