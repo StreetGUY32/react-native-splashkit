@@ -8,6 +8,8 @@ updates:
     groups:
       dev-dependencies:
         dependency-type: development
+        # Majors come as separate PRs, so one breaking tool can't block the rest.
+        update-types: [minor, patch]
       dependencies:
         dependency-type: production
     open-pull-requests-limit: 3
