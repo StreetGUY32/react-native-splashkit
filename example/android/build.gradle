@@ -19,3 +19,15 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// androidx is only published to Google's Maven. React Native lists Maven Central
+// first, and a 429 from Central (shared CI IPs) fails the build instead of
+// falling through, so androidx never goes to Central.
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository { google() }
+            filter { includeGroupByRegex("androidx\\..*") }
+        }
+    }
+}
