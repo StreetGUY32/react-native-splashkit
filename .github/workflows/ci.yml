@@ -159,6 +159,17 @@ jobs:
         with:
           xcode-version: ${{ env.XCODE_VERSION }}
 
+      # pod install downloads React Native's prebuilt tarballs from repo.reactnative.dev,
+      # which sometimes resets the connection. Keep them between runs.
+      - name: Cache React Native downloads
+        if: env.turbo_cache_hit != 1
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/ReactNative
+          key: ${{ runner.os }}-rn-downloads-${{ hashFiles('yarn.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-rn-downloads-
+
       - name: Install cocoapods
         if: env.turbo_cache_hit != 1
         run: |
