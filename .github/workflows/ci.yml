@@ -9,6 +9,8 @@ on:
   merge_group:
     types:
       - checks_requested
+  schedule:
+    - cron: '0 6 * * 1' # weekly iOS build of main, see build-ios
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -117,6 +119,9 @@ jobs:
           yarn turbo run build:android --cache-dir="${{ env.TURBO_CACHE_DIR }}"
 
   build-ios:
+    # PRs already build iOS before merging; on main only the weekly run does, so
+    # main isn't left red when GitHub's macOS runners are short.
+    if: github.event_name != 'push'
     runs-on: macos-latest
 
     env:
