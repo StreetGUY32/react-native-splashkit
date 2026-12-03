@@ -15,6 +15,7 @@ import {
   type Warning,
 } from './core';
 import { runInit } from './init';
+import { preview } from './preview';
 
 const HELP = `react-native-splashkit: native splash screens from one image
 
@@ -23,6 +24,8 @@ Usage:
   npx react-native-splashkit generate             Generate from ${CONFIG_FILE}
   npx react-native-splashkit generate <logo.png|logo.svg> [options]
   npx react-native-splashkit generate <image.png|jpg|svg> --mode full [options]
+  npx react-native-splashkit preview [<image>] [options]
+                                                  Render the splash to PNGs, no build
   npx react-native-splashkit undo [--project-root <dir>]
 
 Generate options (override ${CONFIG_FILE}):
@@ -43,6 +46,11 @@ Examples:
   npx react-native-splashkit generate assets/logo.svg --background "#ffffff" --dark-background "#000000"
   npx react-native-splashkit generate logo.png --background "#101010" --dry-run --json
   npx react-native-splashkit generate splash.jpg --mode full
+  npx react-native-splashkit preview --json
+
+Preview takes the same image, options and ${CONFIG_FILE} as generate, changes no
+project files and writes PNGs to .splashkit/preview/ (phone, foldable, tablet;
+light, plus dark when dark options are set).
 
 Exit codes: 0 ok, 1 bad input, 2 project not as expected, 3 internal error.
 Undo reverts the last generate run that changed files.`;
@@ -52,6 +60,7 @@ type Output = {
   command?: string;
   dryRun?: boolean;
   changes?: { path: string; action: string }[];
+  files?: string[];
   warnings?: Warning[];
   error?: { code: string; message: string; hint?: string };
 };
@@ -68,6 +77,11 @@ function print(out: Output, json: boolean) {
   }
   for (const w of out.warnings ?? []) {
     process.stderr.write(`warning ${w.code}: ${w.message}\n`);
+  }
+  if (out.files) {
+    for (const f of out.files) process.stdout.write(`  ${f}\n`);
+    process.stdout.write(`${out.files.length} preview image(s) written.\n`);
+    return;
   }
   const changes = out.changes ?? [];
   const changed = changes.filter((c) => c.action !== 'unchanged');
@@ -126,11 +140,11 @@ async function main(argv: string[]): Promise<number> {
     await runInit(projectRoot);
     return 0;
   }
-  if (command !== 'generate' && command !== 'init') {
+  if (!['generate', 'init', 'preview'].includes(command)) {
     throw new SplashkitError(
       'UNKNOWN_COMMAND',
       `Unknown command "${command}".`,
-      'Use init, generate or undo. See --help.'
+      'Use init, generate, preview or undo. See --help.'
     );
   }
   // An image on the command line means a one-off run: the config is not read at all.
@@ -171,6 +185,18 @@ async function main(argv: string[]): Promise<number> {
       : (base?.logoWidth ?? DEFAULT_LOGO_WIDTH),
     platforms: platforms ?? base?.platforms,
   });
+  if (command === 'preview') {
+    if (values['dry-run']) {
+      throw new SplashkitError(
+        'INVALID_ARGS',
+        '--dry-run does not apply to preview.',
+        'preview never changes project files; it only writes .splashkit/preview/.'
+      );
+    }
+    const files = await preview(projectRoot, p.inputs);
+    print({ ok: true, command, files, warnings: p.warnings }, json);
+    return 0;
+  }
   const dryRun = Boolean(values['dry-run']);
   if (!dryRun) apply(p);
   print(

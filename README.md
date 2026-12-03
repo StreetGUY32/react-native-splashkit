@@ -45,6 +45,14 @@ npx react-native-splashkit generate splash.jpg --mode full
 
 The image fills the screen and is cropped, never stretched, so keep important content near the centre: landscape and foldable screens crop the most. On iOS it is the launch screen itself. On Android the system splash can only show a colour, so you see the background colour (by default the image's main colour) for a moment, then the image until you call `hide()`.
 
+To see the result without building the app, render it to PNGs:
+
+```sh
+npx react-native-splashkit preview
+```
+
+It takes the same image, options and `splashkit.config.json` as `generate`, changes no project files and writes a phone, a foldable and a tablet screen to `.splashkit/preview/` (light, plus dark if you set dark options). That folder ignores itself in git.
+
 ## Features
 
 Planned for the first versions:
