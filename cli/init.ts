@@ -1,0 +1,236 @@
+// `init`: guided setup for people new to native splash screens. Asks for the
+// inputs once (saved to splashkit.config.json), checks each one, generates,
+// then says how to see the result.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  CONFIG_FILE,
+  loadConfig,
+  toOptions,
+  writeConfig,
+  type Config,
+} from './config';
+import {
+  apply,
+  DEFAULT_LOGO_WIDTH,
+  parseColor,
+  plan,
+  readImage,
+  SplashkitError,
+} from './core';
+
+// ESM-only package; the CLI is CommonJS.
+type Clack = typeof import('@clack/prompts');
+
+/** Runs fn behind a spinner; the line ends as done or failed. */
+async function step<T>(
+  p: Clack,
+  label: string,
+  fn: () => T | Promise<T>,
+  done: (result: T) => string = () => label
+): Promise<T> {
+  const s = p.spinner();
+  s.start(label);
+  try {
+    const result = await fn();
+    s.stop(done(result));
+    return result;
+  } catch (e) {
+    s.error(label);
+    throw e;
+  }
+}
+
+function colourError(value: string | undefined): string | undefined {
+  try {
+    parseColor(value ?? '', 'Colour');
+    return undefined;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+async function promptConfig(p: Clack, root: string): Promise<Config> {
+  const answer = <T>(value: T): Exclude<T, symbol> => {
+    if (p.isCancel(value)) {
+      p.cancel('Setup cancelled. Nothing was written.');
+      process.exit(1);
+    }
+    return value as Exclude<T, symbol>;
+  };
+  // Asks for an image path until it points at a readable PNG, JPEG or SVG.
+  const image = async (message: string): Promise<string> => {
+    for (;;) {
+      const abs = answer(
+        await p.path({
+          message,
+          root,
+          validate: (v) =>
+            v && fs.existsSync(v) && fs.statSync(v).isFile()
+              ? undefined
+              : 'Pick a file.',
+        })
+      );
+      try {
+        await readImage(abs, path.basename(abs));
+        return path.relative(root, abs);
+      } catch (e) {
+        p.log.error((e as SplashkitError).message);
+      }
+    }
+  };
+
+  const mode = answer(
+    await p.select({
+      message: 'Which splash style?',
+      options: [
+        {
+          value: 'logo' as const,
+          label: 'Logo on a colour',
+          hint: 'centred, looks the same on every screen',
+        },
+        {
+          value: 'full' as const,
+          label: 'Full-screen image',
+          hint: 'cropped to fit; Android shows the colour first',
+        },
+      ],
+    })
+  );
+  const full = mode === 'full';
+  const config: Config = {
+    mode,
+    image: await image(
+      full ? 'Pick the full-screen image' : 'Pick the logo (PNG or SVG)'
+    ),
+  };
+  const background = answer(
+    await p.text({
+      message: 'Background colour',
+      placeholder: full ? 'Enter: the image’s main colour' : '#101010',
+      validate: (v) => (!v && full ? undefined : colourError(v)),
+    })
+  );
+  if (background) config.background = background;
+  if (
+    answer(
+      await p.confirm({
+        message: 'Different look in dark mode?',
+        initialValue: false,
+      })
+    )
+  ) {
+    config.darkImage = await image(
+      `Pick the dark mode ${full ? 'image' : 'logo'}`
+    );
+    config.darkBackground = answer(
+      await p.text({
+        message: 'Dark mode background colour',
+        placeholder: '#000000',
+        validate: colourError,
+      })
+    );
+  }
+  return config;
+}
+
+export async function runInit(root: string): Promise<void> {
+  const p = await import('@clack/prompts');
+  p.intro('Set up your splash screen');
+
+  // Before any question: answers are wasted outside a React Native project.
+  await step(
+    p,
+    'Finding the React Native project',
+    () => {
+      const found = ['ios', 'android'].filter((d) =>
+        fs.existsSync(path.join(root, d))
+      );
+      if (found.length === 0) {
+        throw new SplashkitError(
+          'PROJECT_NOT_FOUND',
+          `No ios/ or android/ folder in ${root}.`,
+          'Run init from your React Native project root, or pass --project-root.',
+          2
+        );
+      }
+      return found;
+    },
+    (found) => `Found ${found.map((d) => `${d}/`).join(' and ')}`
+  );
+
+  let config = loadConfig(root);
+  if (config) {
+    p.log.success(`Using ${CONFIG_FILE}`);
+  } else {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
+      throw new SplashkitError(
+        'CONFIG_NOT_FOUND',
+        `No ${CONFIG_FILE} in ${root}, and no terminal to ask in.`,
+        `Create it, e.g. {"mode": "logo", "image": "assets/logo.svg", "background": "#101010"}, or run init in a terminal.`
+      );
+    }
+    config = await promptConfig(p, root);
+    writeConfig(root, config);
+    p.log.success(
+      `Saved ${CONFIG_FILE}. Commit it: teammates and CI generate the same splash from it.`
+    );
+  }
+
+  const opts = toOptions(root, config, DEFAULT_LOGO_WIDTH);
+  await step(p, `Checking ${config.image}`, () =>
+    readImage(opts.logo, 'image')
+  );
+  if (opts.darkLogo) {
+    await step(p, `Checking ${config.darkImage}`, () =>
+      readImage(opts.darkLogo!, 'darkImage')
+    );
+  }
+  const result = await step(p, 'Generating splash assets', () => plan(opts));
+  const changed = result.changes.filter((c) => c.action !== 'unchanged');
+  await step(
+    p,
+    'Writing native files',
+    () => apply(result),
+    () =>
+      changed.length
+        ? `Wrote ${changed.length} file(s) into the native projects`
+        : 'Native projects already up to date'
+  );
+  for (const w of result.warnings) p.log.warn(w.message);
+
+  const android = result.changes.some((c) => c.path.startsWith('android'));
+  const ios = result.changes.some((c) => c.path.startsWith('ios'));
+  const paint = (code: string) => (text: string) =>
+    process.env.NO_COLOR ? text : `\x1b[${code}m${text}\x1b[0m`;
+  const heading = paint('1');
+  const cmd = (text: string) => `   ${paint('2')('$')} ${paint('36')(text)}`;
+  const code = (text: string) => `   ${paint('33')(text)}`;
+  const aside = (text: string) => `   ${paint('2')(text)}`;
+  p.note(
+    [
+      heading('1. Rebuild the app'),
+      aside('A JavaScript reload is not enough: the splash is native.'),
+      ...(android ? [cmd('npx react-native run-android')] : []),
+      ...(ios
+        ? [
+            cmd('npx react-native run-ios'),
+            aside('Delete the app first: iOS caches launch screens.'),
+          ]
+        : []),
+      '',
+      heading('2. Hide the splash when your first screen is ready'),
+      code("import { hide } from 'react-native-splashkit';"),
+      code('useEffect(() => { hide({ fade: true }); }, []);'),
+      '',
+      heading('3. Change it later'),
+      aside(`Edit ${CONFIG_FILE}, then:`),
+      cmd('npx react-native-splashkit generate'),
+      aside('Undo the last run:'),
+      cmd('npx react-native-splashkit undo'),
+    ].join('\n'),
+    heading('Next steps')
+  );
+  p.outro('Splash screen ready');
+}
