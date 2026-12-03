@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { banner, shouldShowBanner } from './banner';
+import { CONFIG_FILE, loadConfig, toOptions } from './config';
 import {
   apply,
   DEFAULT_LOGO_WIDTH,
@@ -13,15 +14,18 @@ import {
   type Platform,
   type Warning,
 } from './core';
+import { runInit } from './init';
 
 const HELP = `react-native-splashkit: native splash screens from one image
 
 Usage:
+  npx react-native-splashkit init                 Guided setup: asks, saves ${CONFIG_FILE}, generates
+  npx react-native-splashkit generate             Generate from ${CONFIG_FILE}
   npx react-native-splashkit generate <logo.png|logo.svg> [options]
   npx react-native-splashkit generate <image.png|jpg|svg> --mode full [options]
   npx react-native-splashkit undo [--project-root <dir>]
 
-Generate options:
+Generate options (override ${CONFIG_FILE}):
   --mode <logo|full>        logo (default): logo centred on a colour.
                             full: image fills the screen (cropped to fit; Android
                             shows the background colour first, then the image)
@@ -100,7 +104,7 @@ async function main(argv: string[]): Promise<number> {
   });
   const json = Boolean(values.json);
   const [command, logo] = positionals;
-  const projectRoot = values['project-root'] ?? process.cwd();
+  const projectRoot = path.resolve(values['project-root'] ?? process.cwd());
 
   const version: string = require('../../package.json').version;
   if (values.version) {
@@ -117,18 +121,26 @@ async function main(argv: string[]): Promise<number> {
     print({ ok: true, command, changes: list(undo(projectRoot)) }, json);
     return 0;
   }
-  if (command !== 'generate') {
+  // --json / --dry-run: no prompts or spinners, same as generate from the config.
+  if (command === 'init' && !json && !values['dry-run']) {
+    await runInit(projectRoot);
+    return 0;
+  }
+  if (command !== 'generate' && command !== 'init') {
     throw new SplashkitError(
       'UNKNOWN_COMMAND',
       `Unknown command "${command}".`,
-      'Use generate or undo. See --help.'
+      'Use init, generate or undo. See --help.'
     );
   }
-  if (!logo) {
+  // An image on the command line means a one-off run: the config is not read at all.
+  const config = logo ? undefined : loadConfig(projectRoot);
+  const base = config && toOptions(projectRoot, config, DEFAULT_LOGO_WIDTH);
+  if (!logo && !base) {
     throw new SplashkitError(
       'MISSING_LOGO',
-      'No logo file given.',
-      'npx react-native-splashkit generate <logo.png|logo.svg> --background "#101010"'
+      `No logo file given and no ${CONFIG_FILE}.`,
+      'Run `npx react-native-splashkit init`, or: npx react-native-splashkit generate <logo.png|logo.svg> --background "#101010"'
     );
   }
   let platforms: Platform[] | undefined;
@@ -144,17 +156,20 @@ async function main(argv: string[]): Promise<number> {
     }
   }
 
+  // Flags win over the config file, field by field.
   const p = await plan({
     projectRoot,
-    logo: path.resolve(logo),
-    darkLogo: values['dark-logo'] && path.resolve(values['dark-logo']),
-    background: values.background,
-    mode: values.mode as Mode | undefined,
-    darkBackground: values['dark-background'],
+    logo: logo ? path.resolve(logo) : base!.logo,
+    darkLogo: values['dark-logo']
+      ? path.resolve(values['dark-logo'])
+      : base?.darkLogo,
+    background: values.background ?? base?.background,
+    mode: (values.mode as Mode | undefined) ?? base?.mode,
+    darkBackground: values['dark-background'] ?? base?.darkBackground,
     logoWidth: values['logo-width']
       ? Number(values['logo-width'])
-      : DEFAULT_LOGO_WIDTH,
-    platforms,
+      : (base?.logoWidth ?? DEFAULT_LOGO_WIDTH),
+    platforms: platforms ?? base?.platforms,
   });
   const dryRun = Boolean(values['dry-run']);
   if (!dryRun) apply(p);

@@ -86,8 +86,8 @@ export function parseColor(value: string, flag: string): t.Rgb {
 
 type Source = { bytes: Buffer; isSvg: boolean; width: number; height: number };
 
-async function readImage(file: string, flag: string): Promise<Source> {
-  if (!fs.existsSync(file)) {
+export async function readImage(file: string, flag: string): Promise<Source> {
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
     throw new SplashkitError(
       'IMAGE_NOT_FOUND',
       `${flag} file not found: ${file}`,
@@ -381,7 +381,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
       throw new SplashkitError(
         'LOGO_TOO_LARGE_FOR_ANDROID',
         `A ${w}×${h} dp logo does not fit Android's 192 dp splash circle; its corners would be cut off.`,
-        `Use --logo-width ${maxW} or less for this logo's shape.`
+        `Use --logo-width ${maxW} or less for this logo's shape ("logoWidth" in splashkit.config.json).`
       );
     }
 

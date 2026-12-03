@@ -29,6 +29,14 @@ You give it one image and a background colour. It works out what each platform a
 npx react-native-splashkit generate logo.svg --background "#101010"   # planned
 ```
 
+New to native splash screens? Run the guided setup. It asks for your image and colours, saves them to `splashkit.config.json`, checks each one, generates everything and tells you how to see the result:
+
+```sh
+npx react-native-splashkit init
+```
+
+Commit `splashkit.config.json`. After changing it, run `npx react-native-splashkit generate` (no arguments) to regenerate. Flags still work and override the file.
+
 Want a full-screen picture instead of a logo? Use `--mode full`:
 
 ```sh
