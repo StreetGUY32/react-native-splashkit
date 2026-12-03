@@ -49,7 +49,7 @@ The image fills the screen and is cropped, never stretched, so keep important co
 
 Planned for the first versions:
 
-- **One command, both platforms:** Android 12+ splash theme and drawables (vector from SVG, so the icon is sharp), iOS launch storyboard, asset catalog and Info.plist entries.
+- **One command, both platforms:** Android 12+ splash theme and drawables (an SVG logo becomes a vector drawable, so the icon is sharp; PNGs if the SVG uses gradients, text, masks or other features a vector drawable can't draw), iOS launch storyboard, asset catalog and Info.plist entries.
 - **Every screen size:** the logo is centred and sized in dp/pt, so it looks the same on phones, tablets, foldables (inner and outer screens), landscape and split-screen.
 - **Dark mode, free.**
 - **Reliable hide:** tested on cold start, warm start, notification and deep-link launches, locked device, OTA reloads and fold/unfold. `show()` brings the splash back for OTA restarts.

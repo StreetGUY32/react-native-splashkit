@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import { svgToVector } from './vector';
 import * as t from './templates';
 
 export type Platform = 'ios' | 'android';
@@ -386,15 +387,40 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     }
 
     const res = path.join(androidMain, 'res');
+    // An SVG logo becomes one VectorDrawable; PNGs only when the converter can't draw it.
+    const vector = (src: Source | undefined, flag: string) => {
+      if (full || !src?.isSvg) return null;
+      const r = svgToVector(
+        src.bytes.toString('utf8'),
+        w,
+        h,
+        ANDROID_CANVAS_DP
+      );
+      if ('xml' in r) return Buffer.from(r.xml);
+      warnings.push({
+        code: 'SVG_NOT_VECTOR',
+        message: `${flag} uses ${r.unsupported}, which the Android vector conversion doesn't support; Android gets PNGs instead.`,
+      });
+      return null;
+    };
+    const lightVector = vector(logo, 'logo');
+    const darkVector = vector(darkLogo, '--dark-logo');
+    files.set(path.join(res, 'drawable', 'splashkit_logo.xml'), lightVector);
+    files.set(
+      path.join(res, 'drawable-night', 'splashkit_logo.xml'),
+      darkVector
+    );
     // Each mode deletes the other mode's files: the runtime picks the mode by which drawable exists.
     for (const [q, scale] of Object.entries(ANDROID_DENSITIES)) {
       files.set(
         path.join(res, `drawable-${q}`, 'splashkit_logo.png'),
-        full ? null : await androidIcon(logo, w, h, scale)
+        full || lightVector ? null : await androidIcon(logo, w, h, scale)
       );
       files.set(
         path.join(res, `drawable-night-${q}`, 'splashkit_logo.png'),
-        darkLogo && !full ? await androidIcon(darkLogo, w, h, scale) : null
+        darkLogo && !full && !darkVector
+          ? await androidIcon(darkLogo, w, h, scale)
+          : null
       );
     }
     files.set(

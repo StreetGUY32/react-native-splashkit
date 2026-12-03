@@ -79,13 +79,10 @@ describe('generate', () => {
       )
     ).toBe(true);
 
-    const icon = await sharp(
-      path.join(
-        root,
-        'android/app/src/main/res/drawable-xxxhdpi/splashkit_logo.png'
-      )
-    ).metadata();
-    expect([icon.width, icon.height]).toEqual([1152, 1152]); // 288 dp at 4x
+    // An SVG logo is one VectorDrawable on Android, no density PNGs.
+    const res = 'android/app/src/main/res';
+    expect(files.has(`${res}/drawable/splashkit_logo.xml`)).toBe(true);
+    expect(files.has(`${res}/drawable-xxxhdpi/splashkit_logo.png`)).toBe(false);
 
     const second = await plan(opts);
     expect(second.changes.filter((c) => c.action !== 'unchanged')).toEqual([]);
@@ -96,6 +93,27 @@ describe('generate', () => {
     apply(await plan(opts));
     undo(root);
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it('falls back to PNGs when the SVG uses something a VectorDrawable cannot draw', async () => {
+    fs.writeFileSync(
+      opts.logo,
+      LOGO_SVG.replace(
+        '<rect',
+        '<defs><linearGradient id="g"/></defs><rect fill="url(#g)"'
+      ).replace(' fill="#7c3aed"', '')
+    );
+    const p = await plan(opts);
+    expect(p.warnings.map((w) => w.code)).toContain('SVG_NOT_VECTOR');
+    apply(p);
+    const res = path.join(root, 'android/app/src/main/res');
+    expect(fs.existsSync(path.join(res, 'drawable/splashkit_logo.xml'))).toBe(
+      false
+    );
+    const icon = await sharp(
+      path.join(res, 'drawable-xxxhdpi/splashkit_logo.png')
+    ).metadata();
+    expect([icon.width, icon.height]).toEqual([1152, 1152]); // 288 dp at 4x
   });
 
   it('a new logo replaces the old imageset', async () => {
@@ -134,6 +152,9 @@ describe('generate', () => {
     ).metadata();
     expect([png.width, png.height]).toEqual([2868, 1434]); // SVG rendered at the cap
     expect(fs.existsSync(path.join(res, 'drawable-xxxhdpi'))).toBe(false);
+    expect(fs.existsSync(path.join(res, 'drawable/splashkit_logo.xml'))).toBe(
+      false
+    );
     const values = fs.readFileSync(
       path.join(res, 'values/splashkit.xml'),
       'utf8'
