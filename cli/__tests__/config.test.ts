@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CONFIG_FILE, loadConfig, toOptions } from '../config';
+import { CONFIG_FILE, loadConfig, toOptions, validateConfig } from '../config';
 
 let root: string;
 const write = (v: unknown) =>
@@ -20,6 +20,12 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('config', () => {
+  it('names the source in errors (Expo plugin options)', () => {
+    expect(() =>
+      validateConfig({ image: 'a.svg', colour: 'x' }, 'plugin options')
+    ).toThrow('plugin options: unknown key "colour".');
+  });
+
   it('is optional', () => {
     expect(loadConfig(root)).toBeUndefined();
   });

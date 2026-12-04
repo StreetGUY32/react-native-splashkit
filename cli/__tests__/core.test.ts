@@ -89,6 +89,37 @@ describe('generate', () => {
     expect(second.changes.filter((c) => c.action !== 'unchanged')).toEqual([]);
   });
 
+  it('writes the storyboard Info.plist names (Expo: SplashScreen), and apply can skip undo state', async () => {
+    const app = path.join(root, 'ios/SplashkitExample');
+    fs.renameSync(
+      path.join(app, 'LaunchScreen.storyboard'),
+      path.join(app, 'SplashScreen.storyboard')
+    );
+    const plist = path.join(app, 'Info.plist');
+    fs.writeFileSync(
+      plist,
+      fs
+        .readFileSync(plist, 'utf8')
+        .replace(
+          /(<key>UILaunchStoryboardName<\/key>\s*<string>)LaunchScreen/,
+          '$1SplashScreen'
+        )
+    );
+    apply(await plan({ ...opts, background: '#222222' })); // earlier CLI run, undoable
+    const p = await plan(opts);
+    expect(p.changes.map((c) => c.path)).toContain(
+      'ios/SplashkitExample/SplashScreen.storyboard'
+    );
+    apply(p, { remember: false });
+    // The older undo state is gone: it would put back files from before this run.
+    expect(fs.existsSync(path.join(root, '.splashkit/last-run.json'))).toBe(
+      false
+    );
+    expect(fs.existsSync(path.join(app, 'LaunchScreen.storyboard'))).toBe(
+      false
+    );
+  });
+
   it('undo puts every file back', async () => {
     const before = snapshot(root);
     apply(await plan(opts));

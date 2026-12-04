@@ -204,29 +204,47 @@ function inside(root: string, rel: string): string {
   return abs;
 }
 
-function findIosAppDir(root: string): string | undefined {
+/** The launch storyboard Info.plist names, e.g. LaunchScreen (bare RN) or SplashScreen (Expo). */
+function launchStoryboard(appDir: string): string | undefined {
+  const plist = path.join(appDir, 'Info.plist');
+  if (!fs.existsSync(plist)) return undefined;
+  const name =
+    /<key>UILaunchStoryboardName<\/key>\s*<string>([^<]+)<\/string>/.exec(
+      fs.readFileSync(plist, 'utf8')
+    )?.[1];
+  return name && fs.existsSync(path.join(appDir, `${name}.storyboard`))
+    ? `${name}.storyboard`
+    : undefined;
+}
+
+/** The iOS app folder (relative to root) and its launch storyboard file name. */
+function findIosApp(
+  root: string
+): { dir: string; storyboard: string } | undefined {
   const ios = path.join(root, 'ios');
   if (!fs.existsSync(ios)) return undefined;
-  const dirs = fs
+  const apps = fs
     .readdirSync(ios, { withFileTypes: true })
     .filter(
       (d) =>
         d.isDirectory() &&
         !['Pods', 'build'].includes(d.name) &&
         !d.name.endsWith('.xcodeproj') &&
-        !d.name.endsWith('.xcworkspace') &&
-        fs.existsSync(path.join(ios, d.name, 'LaunchScreen.storyboard'))
+        !d.name.endsWith('.xcworkspace')
     )
-    .map((d) => d.name);
-  if (dirs.length > 1) {
+    .flatMap((d) => {
+      const storyboard = launchStoryboard(path.join(ios, d.name));
+      return storyboard ? [{ dir: path.join('ios', d.name), storyboard }] : [];
+    });
+  if (apps.length > 1) {
     throw new SplashkitError(
       'IOS_MULTIPLE_APPS',
-      `Found more than one iOS app folder with a LaunchScreen.storyboard: ${dirs.join(', ')}.`,
+      `Found more than one iOS app folder with a launch storyboard: ${apps.map((a) => a.dir).join(', ')}.`,
       'Run the generator from a project with a single iOS app target.',
       2
     );
   }
-  return dirs[0] ? path.join('ios', dirs[0]) : undefined;
+  return apps[0];
 }
 
 function findFile(dir: string, name: string): string | undefined {
@@ -357,7 +375,12 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
   const w = full ? Math.round(logo.width * fullScale) : opts.logoWidth;
   const h = Math.round((w * logo.height) / logo.width);
 
-  const iosDir = findIosAppDir(root);
+  // Only look for an iOS app when iOS may be generated (an Android-only run ignores ios/).
+  const iosApp =
+    !opts.platforms || opts.platforms.includes('ios')
+      ? findIosApp(root)
+      : undefined;
+  const iosDir = iosApp?.dir;
   const androidMain = path.join('android', 'app', 'src', 'main');
   const hasAndroid = fs.existsSync(
     path.join(root, androidMain, 'AndroidManifest.xml')
@@ -514,7 +537,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     if (!iosDir) {
       throw new SplashkitError(
         'IOS_PROJECT_NOT_FOUND',
-        'No ios/<App>/LaunchScreen.storyboard found.',
+        'No ios/<App>/ folder whose Info.plist names an existing launch storyboard (UILaunchStoryboardName).',
         'Pass --platforms android to skip iOS.',
         2
       );
@@ -577,7 +600,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
       Buffer.from(t.iosColorset(background, darkBackground))
     );
     files.set(
-      path.join(iosDir, 'LaunchScreen.storyboard'),
+      path.join(iosDir, iosApp!.storyboard),
       Buffer.from(
         t.iosStoryboard({ imageName, width: w, height: h, background, full })
       )
@@ -621,7 +644,8 @@ function removeEmptyDirs(root: string, rel: string) {
   }
 }
 
-export function apply(p: Plan): void {
+/** remember: false skips the undo state (Expo prebuild regenerates the native projects anyway). */
+export function apply(p: Plan, { remember = true } = {}): void {
   const touched = p.changes.filter((c) => c.action !== 'unchanged');
   if (touched.length === 0) return; // keep the earlier run undoable
   const state: State = {
@@ -647,6 +671,8 @@ export function apply(p: Plan): void {
     }
   }
   const statePath = inside(p.root, STATE_FILE);
+  // An older run's undo state would put back files from before this run.
+  if (!remember) return fs.rmSync(statePath, { force: true });
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
   fs.writeFileSync(statePath, JSON.stringify(state) + '\n');
 }

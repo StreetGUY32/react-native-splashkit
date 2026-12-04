@@ -28,11 +28,13 @@ const TYPES: Record<keyof Config, string> = {
   platforms: 'object',
 };
 
-function invalid(message: string): SplashkitError {
+function invalid(source: string, message: string): SplashkitError {
   return new SplashkitError(
     'INVALID_CONFIG',
-    `${CONFIG_FILE}: ${message}`,
-    `Fix ${CONFIG_FILE}, or delete it and run \`npx react-native-splashkit init\`.`
+    `${source}: ${message}`,
+    source === CONFIG_FILE
+      ? `Fix ${CONFIG_FILE}, or delete it and run \`npx react-native-splashkit init\`.`
+      : `Fix ${source}. It takes the same keys as ${CONFIG_FILE}.`
   );
 }
 
@@ -44,37 +46,43 @@ export function loadConfig(root: string): Config | undefined {
   try {
     raw = JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (e) {
-    throw invalid(`not valid JSON (${(e as Error).message}).`);
+    throw invalid(CONFIG_FILE, `not valid JSON (${(e as Error).message}).`);
   }
+  return validateConfig(raw, CONFIG_FILE);
+}
+
+/** Checks config-shaped input (the file, or the Expo plugin's options); source names it in errors. */
+export function validateConfig(raw: unknown, source: string): Config {
+  const bad = (message: string) => invalid(source, message);
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    throw invalid('must be a JSON object.');
+    throw bad('must be a JSON object.');
   }
   for (const [key, value] of Object.entries(raw)) {
     const type = Object.hasOwn(TYPES, key)
       ? TYPES[key as keyof Config]
       : undefined;
     if (!type) {
-      throw invalid(
+      throw bad(
         `unknown key "${key}". Allowed: ${Object.keys(TYPES).join(', ')}.`
       );
     }
     if (typeof value !== type || value === null) {
-      throw invalid(`"${key}" must be a ${type === 'object' ? 'list' : type}.`);
+      throw bad(`"${key}" must be a ${type === 'object' ? 'list' : type}.`);
     }
     if (typeof value === 'string' && !value.trim()) {
-      throw invalid(`"${key}" is empty; remove it or give a value.`);
+      throw bad(`"${key}" is empty; remove it or give a value.`);
     }
   }
   const config = raw as Config;
-  if (!config.image) throw invalid('"image" is required.');
+  if (!config.image) throw bad('"image" is required.');
   if (
     config.logoWidth !== undefined &&
     (!Number.isInteger(config.logoWidth) || config.logoWidth < 1)
   ) {
-    throw invalid('"logoWidth" must be a positive whole number.');
+    throw bad('"logoWidth" must be a positive whole number.');
   }
   if (config.mode && config.mode !== 'logo' && config.mode !== 'full') {
-    throw invalid('"mode" must be "logo" or "full".');
+    throw bad('"mode" must be "logo" or "full".');
   }
   if (
     config.platforms &&
@@ -82,7 +90,7 @@ export function loadConfig(root: string): Config | undefined {
       config.platforms.length === 0 ||
       config.platforms.some((p) => p !== 'ios' && p !== 'android'))
   ) {
-    throw invalid('"platforms" must be a list of "ios" and/or "android".');
+    throw bad('"platforms" must be a list of "ios" and/or "android".');
   }
   return config;
 }
