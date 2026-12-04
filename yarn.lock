@@ -9721,11 +9721,15 @@ __metadata:
     turbo: "npm:^2.11.10"
     typescript: "npm:^6.0.3"
   peerDependencies:
+    expo: "*"
     react: "*"
     react-native: "*"
   dependenciesMeta:
     lefthook:
       built: true
+  peerDependenciesMeta:
+    expo:
+      optional: true
   bin:
     react-native-splashkit: lib/cli/index.js
   languageName: unknown
