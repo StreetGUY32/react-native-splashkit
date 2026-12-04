@@ -503,7 +503,13 @@ npx react-native-splashkit generate --json
 npx react-native-splashkit doctor --json
 ```
 
-Keep the inputs in `splashkit.config.json`, so an agent doesn't need to remember flags. An Agent Skill for this library is planned.
+Keep the inputs in `splashkit.config.json`, so an agent doesn't need to remember flags.
+
+The repo ships an [Agent Skill](skills/react-native-splashkit/SKILL.md) that teaches coding agents the setup, the commands and the common problems. Install it with:
+
+```sh
+npx skills add StreetGUY32/react-native-splashkit
+```
 
 ## Contributing
 

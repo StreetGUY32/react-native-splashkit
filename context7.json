@@ -1,0 +1,14 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "react-native-splashkit",
+  "description": "One image in, native splash screens out: a CLI and Expo config plugin that generate every iOS and Android splash asset and setting, plus a TurboModule runtime with hide(), show() and isVisible(). Free dark mode, full-screen image mode, SVG to vector drawable. React Native 0.88+, New Architecture only.",
+  "excludeFolders": ["example", ".github", "docs", "research_notes", "reports"],
+  "excludeFiles": ["CHANGELOG.md", "CODE_OF_CONDUCT.md"],
+  "rules": [
+    "Generate splash files with `npx react-native-splashkit generate` (bare React Native) or the `react-native-splashkit` Expo config plugin; don't hand-edit the generated storyboard, drawables or Theme.Splashkit.",
+    "Call `hide()` from `react-native-splashkit` once the first screen has rendered. The splash stays up until then. `hide()` resolves when hiding starts, not when it ends.",
+    "In Expo projects, uninstall expo-splash-screen before adding the `react-native-splashkit` plugin, then run `npx expo prebuild --clean`.",
+    "Keep options in `splashkit.config.json` (or the plugin options) and pass `--json` so commands run without prompts. Use `--dry-run` to see changes first.",
+    "Run `npx react-native-splashkit doctor --json` to check the setup: exit code 4 means problems, each with a `fix`. Rebuild the app after generating; a JavaScript reload doesn't update a native splash."
+  ]
+}
