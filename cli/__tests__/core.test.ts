@@ -128,16 +128,30 @@ describe('generate', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('falls back to PNGs when the SVG uses something a VectorDrawable cannot draw', async () => {
-    fs.writeFileSync(
-      opts.logo,
+  it.each([
+    [
+      'the SVG uses something a VectorDrawable cannot draw',
       LOGO_SVG.replace(
         '<rect',
         '<defs><linearGradient id="g"/></defs><rect fill="url(#g)"'
-      ).replace(' fill="#7c3aed"', '')
-    );
+      ).replace(' fill="#7c3aed"', ''),
+      /gradients/,
+    ],
+    [
+      'the vector drawable would be too big to load fast',
+      LOGO_SVG.replace(
+        '</svg>',
+        '<rect x="1" y="1" width="2" height="2" fill="#7c3aed"/>'.repeat(2000) +
+          '</svg>'
+      ),
+      /KB vector drawable/,
+    ],
+  ])('falls back to PNGs when %s', async (_, svg, reason) => {
+    fs.writeFileSync(opts.logo, svg);
     const p = await plan(opts);
-    expect(p.warnings.map((w) => w.code)).toContain('SVG_NOT_VECTOR');
+    expect(
+      p.warnings.find((w) => w.code === 'SVG_NOT_VECTOR')?.message
+    ).toMatch(reason);
     apply(p);
     const res = path.join(root, 'android/app/src/main/res');
     expect(fs.existsSync(path.join(res, 'drawable/splashkit_logo.xml'))).toBe(

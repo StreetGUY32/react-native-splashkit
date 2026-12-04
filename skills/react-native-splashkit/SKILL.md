@@ -93,7 +93,7 @@ Exit code 0: fine. Exit code 4: read `checks[]` and apply each failed check's `f
 ## Gotchas
 
 - Android 12+ masks the icon to a 192 dp circle. If generate fails with `LOGO_TOO_LARGE_FOR_ANDROID`, set `logoWidth` to the value in the hint.
-- `SVG_NOT_VECTOR` warning: Android got PNGs because the SVG uses gradients, text, masks or similar. That is fine; simplify the SVG only if the user wants a vector.
+- `SVG_NOT_VECTOR` warning: Android got PNGs because the SVG uses gradients, text, masks or similar, or is so detailed (over 100 KB as a vector drawable) that PNGs load faster. That is fine; simplify the SVG only if the user wants a vector.
 - Full mode (`"mode": "full"`): Android shows the background colour first, then the image. Expect the `ANDROID_TWO_STAGE` warning.
 - iOS caches launch screens: delete the app and reinstall to see a new splash.
 - Not available in Expo Go; use a development or release build.
