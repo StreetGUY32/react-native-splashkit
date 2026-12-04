@@ -5284,20 +5284,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"del-cli@npm:^8.0.1":
-  version: 8.0.1
-  resolution: "del-cli@npm:8.0.1"
-  dependencies:
-    del: "npm:^9.0.1"
-    meow: "npm:^14.1.0"
-    presentable-error: "npm:^0.0.1"
-  bin:
-    del: del.js
-    del-cli: cli.js
-  checksum: 10c0/2a9a3b1ef33d9c9a83c426574e61f2597d234abbae52f5d752a90a57ca29bde5e1f6d9aebe07e47b7534327a146d99fc4acd785b6f66a6e52ba15c1306a3ae3f
-  languageName: node
-  linkType: hard
-
 "del@npm:^9.0.1":
   version: 9.0.1
   resolution: "del@npm:9.0.1"
@@ -8405,13 +8391,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meow@npm:^14.1.0":
-  version: 14.1.0
-  resolution: "meow@npm:14.1.0"
-  checksum: 10c0/f0ca4bb4fd08e4b9470fcbb7332deb61d72d40d4bda18ffb87c1a98e5014c0b44749ae9f0cab18fa532e26d61cef5d453831f9ae23ac09fa8ea0e0469be73ebc
-  languageName: node
-  linkType: hard
-
 "merge-stream@npm:^2.0.0":
   version: 2.0.0
   resolution: "merge-stream@npm:2.0.0"
@@ -9705,7 +9684,6 @@ __metadata:
     "@types/node": "npm:^24"
     "@types/react": "npm:^19.2.0"
     commitlint: "npm:^21.2.4"
-    del-cli: "npm:^8.0.1"
     eslint: "npm:^9.39.5"
     eslint-config-prettier: "npm:^10.1.8"
     eslint-plugin-ft-flow: "npm:^3.0.11"

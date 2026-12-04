@@ -28,7 +28,7 @@ export type GenerateOptions = {
   platforms?: Platform[];
 };
 
-export type Action = 'create' | 'update' | 'delete' | 'unchanged';
+type Action = 'create' | 'update' | 'delete' | 'unchanged';
 export type Change = { path: string; action: Action; content?: Buffer };
 export type Warning = { code: string; message: string };
 /** What the splash shows, after flags, config and defaults are resolved. */
@@ -42,7 +42,7 @@ export type Inputs = {
   w: number;
   h: number;
 };
-export type Plan = {
+type Plan = {
   root: string;
   changes: Change[];
   warnings: Warning[];
