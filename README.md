@@ -13,7 +13,7 @@
 <p align="center"><sub>Logo mode, dark mode and full-screen mode, rendered by <code>npx react-native-splashkit preview</code>.</sub></p>
 
 > [!WARNING]
-> Early development: these features are not released yet, and options and the API may change before 1.0.
+> Pre-1.0: options and the API may change. Android is tested on an Android 15 emulator; iOS is built in CI but not yet run on a device or simulator.
 
 You give splashkit one image and a background colour. It writes every native splash asset and setting for iOS and Android, keeps the splash on screen until your app calls `hide()`, and can bring it back with `show()`.
 
