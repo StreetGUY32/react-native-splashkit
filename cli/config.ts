@@ -28,6 +28,9 @@ const TYPES: Record<keyof Config, string> = {
   platforms: 'object',
 };
 
+/** Every key splashkit.config.json and the Expo plugin accept (the README's options table lists the same). */
+export const CONFIG_KEYS = Object.keys(TYPES);
+
 function invalid(source: string, message: string): SplashkitError {
   return new SplashkitError(
     'INVALID_CONFIG',

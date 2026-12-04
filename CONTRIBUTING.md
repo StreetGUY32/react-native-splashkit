@@ -44,7 +44,24 @@ To edit native code, open `example/ios/SplashkitExample.xcworkspace` in Xcode (l
 - **The generator** (CLI and Expo plugin) shares one core that returns plain results; the CLI and the plugin only print or apply them. The same input must always produce the same files.
 - Prefer the standard library and what's already installed. New dependencies need a reason in the PR.
 
-See the [project layout](README.md#project-layout) in the README for a file map.
+### Project layout
+
+```
+src/          JS API and TurboModule spec (NativeSplashkit.ts)
+cli/          generator: CLI commands, Expo plugin, doctor, preview
+ios/          iOS runtime (Obj-C++)
+android/      Android runtime (Kotlin)
+example/      example app used for every device test
+.github/      CI, release workflow, issue and PR templates
+```
+
+### Roadmap
+
+1. Generator: one image to every iOS and Android asset, with dark mode, `--dry-run`, `--json` and `undo`.
+2. Native runtime: hold until `hide()`, fade, `show()`, fold/unfold handling.
+3. Launch-path test matrix across cold, warm, notification, deep link, locked device, OTA reload and foldables.
+4. Expo config plugin and a `doctor` command.
+5. Full-screen image mode (with its platform limits), migration from other splash packages, and v1.0.
 
 ## Rules for code that writes into people's projects
 
