@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+## [0.1.1](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.1.0...v0.1.1) (2026-12-04)
+
+### Performance Improvements
+
+* use PNGs for Android when the vector logo is over 100 KB ([#40](https://github.com/StreetGUY32/react-native-splashkit/issues/40)) ([d990b6a](https://github.com/StreetGUY32/react-native-splashkit/commit/d990b6a1bf5f20798a6973bfbff2f9a9e1aedc46))
+
 # [0.1.0](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.0.2...v0.1.0) (2026-12-04)
 
 ### Bug Fixes
