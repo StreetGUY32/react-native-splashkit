@@ -218,7 +218,7 @@ function launchStoryboard(appDir: string): string | undefined {
 }
 
 /** The iOS app folder (relative to root) and its launch storyboard file name. */
-function findIosApp(
+export function findIosApp(
   root: string
 ): { dir: string; storyboard: string } | undefined {
   const ios = path.join(root, 'ios');
@@ -247,7 +247,7 @@ function findIosApp(
   return apps[0];
 }
 
-function findFile(dir: string, name: string): string | undefined {
+export function findFile(dir: string, name: string): string | undefined {
   if (!fs.existsSync(dir)) return undefined;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, entry.name);

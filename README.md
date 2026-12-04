@@ -96,6 +96,14 @@ isVisible(); // true while the splash is up
 
 `hide()` resolves once hiding has started; the fade takes about 220 ms. iOS needs no native edits. Android needs one line in `MainActivity.onCreate`, which `generate` adds for you.
 
+### Check the setup
+
+```sh
+npx react-native-splashkit doctor          # add --json for scripts and agents
+```
+
+It checks the config (`splashkit.config.json`, or the Expo plugin options), that no other splash library is installed, that `react-native-splashkit` is installed, and that the native files match the config, so a changed image or colour that was never regenerated shows up. It changes nothing and exits with 4 when something needs fixing, so it can run in CI.
+
 ### Expo
 
 Add the plugin to your app config. It takes the same options as `splashkit.config.json`, and reads that file if you give none:

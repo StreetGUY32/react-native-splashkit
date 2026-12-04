@@ -14,6 +14,7 @@ import {
   type Platform,
   type Warning,
 } from './core';
+import { doctor, type Check } from './doctor';
 import { runInit } from './init';
 import { preview } from './preview';
 
@@ -26,6 +27,7 @@ Usage:
   npx react-native-splashkit generate <image.png|jpg|svg> --mode full [options]
   npx react-native-splashkit preview [<image>] [options]
                                                   Render the splash to PNGs, no build
+  npx react-native-splashkit doctor [--json]       Check the setup is complete and current (for CI)
   npx react-native-splashkit undo [--project-root <dir>]
 
 Generate options (override ${CONFIG_FILE}):
@@ -52,7 +54,8 @@ Preview takes the same image, options and ${CONFIG_FILE} as generate, changes no
 project files and writes PNGs to .splashkit/preview/ (phone, foldable, tablet;
 light, plus dark when dark options are set).
 
-Exit codes: 0 ok, 1 bad input, 2 project not as expected, 3 internal error.
+Exit codes: 0 ok, 1 bad input, 2 project not as expected, 3 internal error,
+4 doctor found problems.
 Undo reverts the last generate run that changed files.`;
 
 type Output = {
@@ -61,6 +64,7 @@ type Output = {
   dryRun?: boolean;
   changes?: { path: string; action: string }[];
   files?: string[];
+  checks?: Check[];
   warnings?: Warning[];
   error?: { code: string; message: string; hint?: string };
 };
@@ -77,6 +81,19 @@ function print(out: Output, json: boolean) {
   }
   for (const w of out.warnings ?? []) {
     process.stderr.write(`warning ${w.code}: ${w.message}\n`);
+  }
+  if (out.checks) {
+    const mark = { ok: '✓', warn: '!', fail: '✗' };
+    for (const c of out.checks) {
+      process.stdout.write(`${mark[c.status]} ${c.id}: ${c.message}\n`);
+      if (c.fix && c.status !== 'ok')
+        process.stdout.write(`    fix: ${c.fix}\n`);
+    }
+    const failed = out.checks.filter((c) => c.status === 'fail').length;
+    process.stdout.write(
+      failed ? `${failed} problem(s) found.\n` : 'No problems found.\n'
+    );
+    return;
   }
   if (out.files) {
     for (const f of out.files) process.stdout.write(`  ${f}\n`);
@@ -131,6 +148,12 @@ async function main(argv: string[]): Promise<number> {
     return command || values.help ? 0 : 1;
   }
 
+  if (command === 'doctor') {
+    const checks = await doctor(projectRoot);
+    const ok = !checks.some((c) => c.status === 'fail');
+    print({ ok, command, checks }, json);
+    return ok ? 0 : 4;
+  }
   if (command === 'undo') {
     print({ ok: true, command, changes: list(undo(projectRoot)) }, json);
     return 0;
@@ -144,7 +167,7 @@ async function main(argv: string[]): Promise<number> {
     throw new SplashkitError(
       'UNKNOWN_COMMAND',
       `Unknown command "${command}".`,
-      'Use init, generate, preview or undo. See --help.'
+      'Use init, generate, preview, doctor or undo. See --help.'
     );
   }
   // An image on the command line means a one-off run: the config is not read at all.

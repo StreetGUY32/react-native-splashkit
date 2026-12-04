@@ -15,6 +15,7 @@ import {
   undo,
   type GenerateOptions,
 } from '../core';
+import { doctor } from '../doctor';
 import { preview } from '../preview';
 
 const EXAMPLE = path.join(__dirname, '..', '..', 'example');
@@ -302,6 +303,117 @@ describe('preview', () => {
     expect(await pixel('.splashkit/preview/phone-light.png', 0, 0)).toEqual([
       786, 1704, 0x7c, 0x3a, 0xed,
     ]);
+  });
+});
+
+describe('doctor', () => {
+  const status = async () =>
+    Object.fromEntries((await doctor(root)).map((c) => [c.id, c.status]));
+  const pkg = (deps: object) =>
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ dependencies: deps })
+    );
+
+  beforeEach(() => {
+    // Installed as far as require.resolve can tell.
+    const lib = path.join(root, 'node_modules/react-native-splashkit');
+    fs.mkdirSync(lib, { recursive: true });
+    fs.writeFileSync(path.join(lib, 'package.json'), '{}');
+    pkg({ 'react-native-splashkit': '*' });
+    fs.writeFileSync(
+      path.join(root, 'splashkit.config.json'),
+      JSON.stringify({
+        image: 'logo.svg',
+        background: '#101010',
+        darkBackground: '#000',
+      })
+    );
+  });
+
+  it('passes once generate has run, and fails on a stale file', async () => {
+    apply(await plan(opts));
+    expect(await status()).toEqual({
+      'config': 'ok',
+      'runtime': 'ok',
+      'native-files': 'ok',
+    });
+    fs.writeFileSync(
+      path.join(root, 'android/app/src/main/res/values/splashkit.xml'),
+      '<resources/>'
+    );
+    const stale = (await doctor(root)).find((c) => c.id === 'native-files');
+    expect(stale?.status).toBe('fail');
+    expect(stale?.message).toContain('values/splashkit.xml');
+  });
+
+  it('fails on a second splash library', async () => {
+    pkg({ 'react-native-splashkit': '*', 'react-native-bootsplash': '*' });
+    expect((await status()).conflict).toBe('fail');
+  });
+
+  it('without a config, checks that generate ran', async () => {
+    apply(await plan(opts));
+    fs.rmSync(path.join(root, 'splashkit.config.json'));
+    expect(await status()).toMatchObject({
+      config: 'warn',
+      android: 'ok',
+      ios: 'ok',
+    });
+    const activity = path.join(
+      root,
+      'android/app/src/main/java/splashkit/example/MainActivity.kt'
+    );
+    fs.writeFileSync(
+      activity,
+      fs.readFileSync(activity, 'utf8').replace(/.*Splashkit\.install.*\n/, '')
+    );
+    expect((await status()).android).toBe('fail');
+  });
+
+  it('reports broken files and unusable folders as checks, not crashes', async () => {
+    apply(await plan(opts));
+    fs.writeFileSync(path.join(root, 'app.json'), '{ "expo": ');
+    fs.rmSync(path.join(root, 'ios/SplashkitExample/LaunchScreen.storyboard'));
+    expect(await status()).toMatchObject({
+      'app.json': 'fail',
+      'ios': 'fail',
+      'native-files': 'ok', // Android is still checked
+    });
+  });
+
+  it('fails when there is no app here', async () => {
+    fs.rmSync(path.join(root, 'ios'), { recursive: true });
+    fs.rmSync(path.join(root, 'android'), { recursive: true });
+    expect((await status()).project).toBe('fail');
+  });
+
+  it('Expo without native folders: checks the plugin entry', async () => {
+    fs.rmSync(path.join(root, 'ios'), { recursive: true });
+    fs.rmSync(path.join(root, 'android'), { recursive: true });
+    fs.rmSync(path.join(root, 'splashkit.config.json'));
+    pkg({ 'expo': '*', 'react-native-splashkit': '*' });
+    const app = path.join(root, 'app.json');
+    fs.writeFileSync(app, JSON.stringify({ expo: { plugins: [] } }));
+    expect((await status())['expo-plugin']).toBe('fail');
+    fs.writeFileSync(
+      app,
+      JSON.stringify({
+        expo: {
+          plugins: [
+            [
+              'react-native-splashkit',
+              { image: 'logo.svg', background: '#101010' },
+            ],
+          ],
+        },
+      })
+    );
+    expect(await status()).toEqual({
+      'config': 'ok',
+      'runtime': 'ok',
+      'expo-plugin': 'ok',
+    });
   });
 });
 
