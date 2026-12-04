@@ -30,28 +30,20 @@ async function centreCrop(img: Buffer, W: number, H: number) {
     .toBuffer();
 }
 
-/** One screen: the logo centred at its dp size, or the full image cropped to fill (aspect fill). */
+/** One screen from the rendered image: logo centred at its dp size, or full image cropped to fill. */
 async function screen(
-  inputs: Inputs,
-  logo: Source,
+  full: boolean,
+  image: Buffer,
   background: Rgb,
   [wDp, hDp]: readonly [number, number]
 ): Promise<Buffer> {
   const [W, H] = [wDp * SCALE, hDp * SCALE];
-  const top = inputs.full
-    ? await sharp(await render(logo, inputs.w, inputs.h))
+  const top = full
+    ? await sharp(image)
         .resize(W, H, { fit: 'cover', position: 'centre' })
         .png()
         .toBuffer()
-    : await centreCrop(
-        await render(
-          logo,
-          Math.round(inputs.w * SCALE),
-          Math.round(inputs.h * SCALE)
-        ),
-        W,
-        H
-      );
+    : await centreCrop(image, W, H);
   return sharp({
     create: { width: W, height: H, channels: 3, background },
   })
@@ -74,11 +66,19 @@ export async function preview(root: string, inputs: Inputs): Promise<string[]> {
   }
   // Render everything first, so a failure leaves the earlier previews in place.
   const out = new Map<string, Buffer>();
-  for (const [device, size] of Object.entries(DEVICES)) {
-    for (const [theme, logo, background] of themes) {
+  for (const [theme, logo, background] of themes) {
+    // Render once per theme (full mode: up to 2868 px), then cut each screen from it.
+    const image = inputs.full
+      ? await render(logo, inputs.w, inputs.h)
+      : await render(
+          logo,
+          Math.round(inputs.w * SCALE),
+          Math.round(inputs.h * SCALE)
+        );
+    for (const [device, size] of Object.entries(DEVICES)) {
       out.set(
         path.join(PREVIEW_DIR, `${device}-${theme}.png`),
-        await screen(inputs, logo, background, size)
+        await screen(inputs.full, image, background, size)
       );
     }
   }

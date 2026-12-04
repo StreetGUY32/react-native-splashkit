@@ -4,7 +4,7 @@
 // transforms or <use> when users hit the fallback with real logos.
 
 type El = { name: string; attrs: Record<string, string>; children: El[] };
-export type VectorResult = { xml: string } | { unsupported: string };
+type VectorResult = { xml: string } | { unsupported: string };
 
 class Unsupported extends Error {}
 const fail = (what: string): never => {

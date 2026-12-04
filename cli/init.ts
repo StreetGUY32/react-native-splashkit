@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { styleText } from 'node:util';
 import {
   CONFIG_FILE,
   loadConfig,
@@ -239,12 +240,11 @@ export async function runInit(root: string): Promise<void> {
 
   const android = result.changes.some((c) => c.path.startsWith('android'));
   const ios = result.changes.some((c) => c.path.startsWith('ios'));
-  const paint = (code: string) => (text: string) =>
-    process.env.NO_COLOR ? text : `\x1b[${code}m${text}\x1b[0m`;
-  const heading = paint('1');
-  const cmd = (text: string) => `   ${paint('2')('$')} ${paint('36')(text)}`;
-  const code = (text: string) => `   ${paint('33')(text)}`;
-  const aside = (text: string) => `   ${paint('2')(text)}`;
+  const heading = (text: string) => styleText('bold', text);
+  const cmd = (text: string) =>
+    `   ${styleText('dim', '$')} ${styleText('cyan', text)}`;
+  const code = (text: string) => `   ${styleText('yellow', text)}`;
+  const aside = (text: string) => `   ${styleText('dim', text)}`;
   p.note(
     [
       heading('1. Rebuild the app'),
