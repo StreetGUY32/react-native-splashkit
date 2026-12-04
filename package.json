@@ -96,9 +96,9 @@
     "typescript": "^6.0.3"
   },
   "peerDependencies": {
-    "expo": "*",
+    "expo": ">=58.0.0",
     "react": "*",
-    "react-native": "*"
+    "react-native": ">=0.88.0"
   },
   "peerDependenciesMeta": {
     "expo": {
