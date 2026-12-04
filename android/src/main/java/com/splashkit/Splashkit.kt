@@ -16,10 +16,15 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 /**
  * Splash state for the whole process. Every method runs on the UI thread, except reads of [visible].
  *
- * Launch: the system splash is held (keep-on-screen condition) until the first hide().
- * show(): the system splash can't come back, so an overlay view that copies it goes on top of the window.
- * Full-image mode (app has drawable splashkit_image): the system splash can only draw a colour, so the
- * image overlay goes up as soon as the activity has its content and the system splash fades into it.
+ * Launch: the system splash is held (keep-on-screen condition) only until the activity has its
+ * content; then an overlay view that copies it goes on top of the window and the system splash hands
+ * over to it. The overlay stays until the first hide(). Holding the system splash itself until hide()
+ * isn't reliable: it blocks only the activity's own window, and once any other window of the app draws
+ * (React Native's debug "Loading from Metro" banner, a dialog) Android removes the system splash and
+ * the blocked window shows black.
+ * Full-image mode (app has drawable splashkit_image): the overlay shows the image, because the system
+ * splash can only draw a colour.
+ * show(): the system splash can't come back, so the same overlay goes on top of the window.
  */
 object Splashkit {
   private const val FADE_MS = 220L
@@ -47,18 +52,16 @@ object Splashkit {
     val splash = activity.installSplashScreen()
     splash.setKeepOnScreenCondition { held && overlay == null }
     splash.setOnExitAnimationListener { fadeOut(it.view, fadeOnExit || overlay != null) { it.remove() } }
-    if (image(activity) != 0) {
-      // Runs once onCreate (and setContentView) has finished. Skipped if hide() came first.
-      // Asynchronous: while the splash is held, every frame re-posts a traversal sync barrier,
-      // which would starve a normal message until hide().
-      val handler = Handler(Looper.getMainLooper())
-      handler.sendMessage(
-        Message.obtain(handler) {
-          // isDestroyed: a recreated activity's install() may have run first; attach there instead.
-          if (held && overlay == null && !activity.isDestroyed) attach(activity)
-        }.apply { isAsynchronous = true }
-      )
-    }
+    // Runs once onCreate (and setContentView) has finished. Skipped if hide() came first.
+    // Asynchronous: while the splash is held, every frame re-posts a traversal sync barrier,
+    // which would starve a normal message until hide().
+    val handler = Handler(Looper.getMainLooper())
+    handler.sendMessage(
+      Message.obtain(handler) {
+        // isDestroyed: a recreated activity's install() may have run first; attach there instead.
+        if (held && overlay == null && !activity.isDestroyed) attach(activity)
+      }.apply { isAsynchronous = true }
+    )
   }
 
   fun hide(activity: Activity?, fade: Boolean) {
