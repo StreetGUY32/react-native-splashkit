@@ -1,6 +1,6 @@
 {
   "name": "react-native-splashkit",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "description": "One image in, native splash screens out: CLI + TurboModule for iOS and Android with free dark mode",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
