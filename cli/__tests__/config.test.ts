@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { CONFIG_FILE, loadConfig, toOptions, validateConfig } from '../config';
+import {
+  CONFIG_FILE,
+  CONFIG_KEYS,
+  loadConfig,
+  toOptions,
+  validateConfig,
+} from '../config';
 
 let root: string;
 const write = (v: unknown) =>
@@ -55,5 +61,26 @@ describe('config', () => {
   ])('rejects %j', (content, message) => {
     write(content);
     expect(() => loadConfig(root)).toThrow(message);
+  });
+});
+
+describe('README options table', () => {
+  const readme = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'README.md'),
+    'utf8'
+  );
+  const table = readme.split('## Options')[1]!.split('\n## ')[0]!;
+  const rows = [...table.matchAll(/^\| `(\w+)` \| `([^`]+)`/gm)];
+
+  it('lists exactly the config keys', () => {
+    expect(rows.map((r) => r[1]).sort()).toEqual([...CONFIG_KEYS].sort());
+  });
+
+  it('names flags the CLI accepts', () => {
+    const cli = fs.readFileSync(path.join(__dirname, '..', 'index.ts'), 'utf8');
+    for (const [, , flag] of rows) {
+      if (flag!.startsWith('<')) continue; // the image argument
+      expect(cli).toContain(`'${flag!.replace(/^--/, '')}': {`);
+    }
   });
 });
