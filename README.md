@@ -96,6 +96,25 @@ isVisible(); // true while the splash is up
 
 `hide()` resolves once hiding has started; the fade takes about 220 ms. iOS needs no native edits. Android needs one line in `MainActivity.onCreate`, which `generate` adds for you.
 
+### Expo
+
+Add the plugin to your app config. It takes the same options as `splashkit.config.json`, and reads that file if you give none:
+
+```json
+{
+  "expo": {
+    "plugins": [
+      [
+        "react-native-splashkit",
+        { "image": "./assets/logo.svg", "background": "#101010", "darkBackground": "#000000" }
+      ]
+    ]
+  }
+}
+```
+
+Then run `npx expo prebuild` (or let EAS Build do it). The plugin runs the same generator as the CLI after Expo's own steps, so it replaces Expo's default splash. List it after any other plugin that changes the splash. Remove `expo-splash-screen` first: two splash libraries would get in each other's way, and the plugin stops with an error if it's installed. Use `hide()` instead of `SplashScreen.hideAsync()`.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and commands.
