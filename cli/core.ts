@@ -73,6 +73,9 @@ const ANDROID_DENSITIES = {
 } as const;
 // Longest side of a full image: the tallest iPhone screen (1320×2868 px).
 const FULL_MAX_PX = 2868;
+// The system splash and the overlay both load the logo at every cold start. Above about 140 KB
+// a VectorDrawable loads slower than the PNGs (API 35 emulator: 141 KB ≈ PNG, 700 KB +0.8 s).
+const MAX_VECTOR_BYTES = 100_000;
 const THEME = '@style/Theme.Splashkit';
 const STATE_FILE = '.splashkit/last-run.json';
 
@@ -444,10 +447,15 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
         h,
         ANDROID_CANVAS_DP
       );
-      if ('xml' in r) return Buffer.from(r.xml);
+      if ('xml' in r && r.xml.length <= MAX_VECTOR_BYTES) {
+        return Buffer.from(r.xml);
+      }
       warnings.push({
         code: 'SVG_NOT_VECTOR',
-        message: `${flag} uses ${r.unsupported}, which the Android vector conversion doesn't support; Android gets PNGs instead.`,
+        message:
+          'xml' in r
+            ? `${flag} makes a ${Math.round(r.xml.length / 1000)} KB vector drawable, which would load slower at launch than PNGs; Android gets PNGs instead.`
+            : `${flag} uses ${r.unsupported}, which the Android vector conversion doesn't support; Android gets PNGs instead.`,
       });
       return null;
     };

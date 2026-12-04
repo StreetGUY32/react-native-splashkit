@@ -212,7 +212,7 @@ If you load fonts or data first, call `hide()` after they're ready.
 npx react-native-splashkit generate assets/logo.svg --background "#ffffff"
 ```
 
-An SVG logo becomes an Android vector drawable, so it stays sharp at every density. If the SVG uses something a vector drawable can't draw exactly (gradients, text, masks, filters, `<use>`, matrix transforms, dashed strokes or CSS `<style>`), Android gets PNGs instead and the CLI says which feature caused it. For PNG logos, use at least 4× the logo width (400 px for the default 100 dp).
+An SVG logo becomes an Android vector drawable, so it stays sharp at every density. If the SVG uses something a vector drawable can't draw exactly (gradients, text, masks, filters, `<use>`, matrix transforms, dashed strokes or CSS `<style>`), Android gets PNGs instead and the CLI says which feature caused it. Very detailed SVGs (over 100 KB of vector paths) also get PNGs, because Android would load that vector more slowly at every launch. For PNG logos, use at least 4× the logo width (400 px for the default 100 dp).
 
 **Full-screen mode** fills the screen with an image, cropped to fit and never stretched:
 
@@ -466,7 +466,7 @@ Android 12+ masks the splash icon to a 192 dp circle. The error gives the larges
 
 ### The Android logo is blurry
 
-Use an SVG logo, which becomes a vector drawable. If the CLI warns `SVG_NOT_VECTOR`, the SVG uses a feature a vector drawable can't draw: simplify it (for example, flatten gradients), or use a PNG at least 4× the logo width.
+Use an SVG logo, which becomes a vector drawable. If the CLI warns `SVG_NOT_VECTOR`, the SVG uses a feature a vector drawable can't draw, or is too detailed to load fast: simplify it (for example, flatten gradients or reduce the path count), or use a PNG at least 4× the logo width.
 
 ### The splash never goes away
 
