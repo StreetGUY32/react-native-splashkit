@@ -437,6 +437,25 @@ The JSON output may still change before 1.0.
 | 3 | Internal error ([please report it](https://github.com/StreetGUY32/react-native-splashkit/issues)) |
 | 4 | `doctor` found problems |
 
+## Tested launch paths
+
+Each release runs the Android launch matrix on an Android 15 emulator (release build). Pass means the splash shows without black frames and hands over to the app.
+
+| Launch path | Android |
+|---|---|
+| Cold start | pass |
+| Hot start (app in the background) | pass, no splash (Android shows none) |
+| Warm start (activity recreated, process alive) | pass, no splash flash |
+| Deep link, cold | pass |
+| Cold start while the device is locked | pass |
+| Restore after process death (from recents) | pass |
+| Leave and come back during the splash | pass |
+| Rotate during the splash | pass |
+| Activity recreated during the splash | pass, splash stays up |
+| Dark mode switched during the splash | pass, colours follow |
+
+iOS hasn't been run on a device or simulator yet. Notification launch, OTA reload, Expo Router and foldables are not in the matrix yet.
+
 ## Platform limits
 
 - **Android 12+ draws the splash itself:** one solid colour and an icon masked to a 192 dp circle. A full-screen image can't be the system splash, only a second stage after it.

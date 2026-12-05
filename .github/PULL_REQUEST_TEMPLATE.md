@@ -14,7 +14,7 @@
 
 - [ ] `yarn lint`, `yarn typecheck` and `yarn test` pass
 - [ ] Generator changes: fixture output snapshot updated and reviewed
-- [ ] Native changes: launch matrix run (cold, warm, notification, deep link, locked device, OTA reload, fold/unfold) on iOS and Android
+- [ ] Native changes: Android launch matrix (`example/launch-matrix/run.sh`) shows no black frames and ends on the app; iOS checked by hand
 - [ ] Tested on: <!-- e.g. iPhone 16 iOS 26, Pixel Fold Android 16 -->
 - [ ] README updated if what users do or see changed
 - [ ] Commit messages follow conventional commits (`feat:`, `fix:`, …)

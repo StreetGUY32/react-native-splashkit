@@ -96,11 +96,21 @@ Keep each commit focused on one change. Describe what changes for the user, not 
 1. Fork the repo and create a branch from `main` (`feat/svg-vector`, `fix/notification-launch`).
 2. Make your change, with a test for anything with logic in it (image fitting, a native-file edit, a path check).
 3. Run `yarn lint`, `yarn typecheck` and `yarn test` and make sure they pass.
-4. For native changes, run the launch checklist in the PR template on iOS and Android.
+4. For native changes, run the launch matrix (below) and check iOS by hand.
 5. Update `README.md` if you changed what users do or see.
 6. Open the PR and fill in the template.
 
 A maintainer will review it, usually within a few days. Expect questions on anything that writes into user projects; that's normal, not a sign of a problem with your PR.
+
+## Launch matrix
+
+`example/launch-matrix/run.sh` checks the Android splash on each way an app can start: cold, hot, warm (activity recreated, process alive), deep link, locked device, restore after process death, leaving during the splash, rotation, activity recreate and a dark mode switch while the splash is up. It records the screen and prints what was showing frame by frame.
+
+1. Start an emulator, then `cd example/android && ./gradlew assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk`.
+2. `example/launch-matrix/run.sh` (or name cases: `run.sh cold deeplink`). Needs ffmpeg and Python with Pillow.
+3. Pass: no `BLACK`, every case ends on `app`, and `darkswitch` shows the background change colour.
+
+Not covered yet: notification launch, OTA reload, Expo Router, foldables and large screens, iOS.
 
 ## Releases
 

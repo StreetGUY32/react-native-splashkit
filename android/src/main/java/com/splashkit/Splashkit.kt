@@ -1,6 +1,7 @@
 package com.splashkit
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -35,9 +36,9 @@ object Splashkit {
   private var fadeOnExit = false
   private var navContrast = true // window's own setting, put back when the overlay goes
 
-  // ponytail: one overlay per process, tied to the activity that called show(). If that activity
-  // is recreated while the overlay is up (config change not in configChanges), install() drops it
-  // and the new activity shows no overlay; re-attach there if that shows up in the launch matrix.
+  // ponytail: one overlay per process, tied to its activity. Recreated during the launch hold: the
+  // new activity holds and attaches again (launch matrix: no gap). Recreated after show(): the
+  // overlay is dropped early; re-attach in install() if users hit it.
   @Volatile
   private var overlay: View? = null
 
@@ -99,24 +100,29 @@ object Splashkit {
     val icon = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, ICON_DP, res.displayMetrics).toInt()
     // Same layout as core-splashscreen's own view: full window, ignores insets, icon centred.
     // Gravity keeps the logo centred when a foldable unfolds while the overlay is up.
-    val view = FrameLayout(activity).apply {
-      setBackgroundColor(activity.getColor(color))
-      isClickable = true // swallow touches meant for the app underneath
-      if (image != 0) {
-        addView(
-          ImageView(activity).apply {
-            setImageResource(image)
-            scaleType = ImageView.ScaleType.CENTER_CROP // same as iOS aspect fill
-          },
-          FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        )
-      } else {
-        addView(
-          ImageView(activity).apply { setImageResource(logo) },
-          FrameLayout.LayoutParams(icon, icon, Gravity.CENTER)
-        )
+    val img = ImageView(activity).apply {
+      if (image != 0) scaleType = ImageView.ScaleType.CENTER_CROP // same as iOS aspect fill
+    }
+    val view = object : FrameLayout(activity) {
+      fun paint() {
+        setBackgroundColor(context.getColor(color))
+        img.setImageResource(if (image != 0) image else logo)
+      }
+
+      // uiMode is in React Native's configChanges, so a dark mode switch keeps the activity:
+      // reload the colour and image from the new configuration.
+      override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        paint()
       }
     }
+    view.paint()
+    view.isClickable = true // swallow touches meant for the app underneath
+    view.addView(
+      img,
+      if (image != 0) FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+      else FrameLayout.LayoutParams(icon, icon, Gravity.CENTER)
+    )
     (activity.window.decorView as ViewGroup).addView(
       view,
       ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

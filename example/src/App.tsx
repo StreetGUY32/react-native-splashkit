@@ -6,7 +6,12 @@ export default function App() {
   const [visible, setVisible] = useState(isVisible());
 
   useEffect(() => {
-    hide({ fade: true }).then(() => setVisible(isVisible()));
+    // Hold 4 s so example/launch-matrix/run.sh can see the splash on every launch path.
+    const t = setTimeout(
+      () => hide({ fade: true }).then(() => setVisible(isVisible())),
+      4000
+    );
+    return () => clearTimeout(t);
   }, []);
 
   const reshow = async () => {
