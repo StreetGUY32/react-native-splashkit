@@ -48,11 +48,13 @@ function find(
   buf: Buffer,
   start: number,
   end: number,
-  ...path: string[]
+  ...types: string[]
 ): Box | undefined {
   for (const b of boxes(buf, start, end)) {
-    if (b.type !== path[0]) continue;
-    return path.length === 1 ? b : find(buf, b.start, b.end, ...path.slice(1));
+    if (b.type !== types[0]) continue;
+    return types.length === 1
+      ? b
+      : find(buf, b.start, b.end, ...types.slice(1));
   }
   return undefined;
 }
