@@ -110,6 +110,20 @@ foldcentre()  { centrelast foldduring; centrelast unfoldduring; }
 halfopen()    { unfolded; adb emu posture 2 >/dev/null; sleep 4; fresh; bash -c "$start"; sleep 2; shot "$OUT/halfopen.png"; centred halfopen "$OUT/halfopen.png"; adb emu posture 3 >/dev/null; }
 foldable()    { coldfolded; coldopen; foldduring; unfoldduring; foldcentre; halfopen; unfolded; }
 
+# Animated logo: build the example after `generate assets/logo-animated.gif` (or logo-rotating.gif,
+# logo-flip.gif; see CONTRIBUTING). The logo's width must change by over 20 % while it plays, and the
+# splash must still end on the app. A 3D flip turns edge-on (too thin to see), which reads as bg.
+animation()   { fresh; record animation 10 "$start" bg=0.6,+splash
+                python3 -c "from PIL import Image
+import os
+d = '$OUT/animation/f'; pur = lambda p: p[2] > 180 and p[0] < 170 and p[1] < 110; ws = []
+for f in sorted(os.listdir(d)):
+    im = Image.open(os.path.join(d, f)).convert('RGB'); w, h = im.size
+    xs = [x for x in range(0, w, 2) if pur(im.getpixel((x, h // 2)))]
+    if xs: ws.append(max(xs) - min(xs))
+print('animation logo width px: max', max(ws, default=0), 'min', min(ws, default=0)); exit(not ws or min(ws) > 0.8 * max(ws))" \
+                  || fail "animation did not play"; }
+
 # Large screen (Pixel Tablet AVD, natural landscape).
 coldportrait(){ adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 2
                 fresh; record coldportrait 10 "$start" +splash; adb shell settings put system user_rotation 0; }

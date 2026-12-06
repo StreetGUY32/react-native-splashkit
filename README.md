@@ -222,6 +222,25 @@ npx react-native-splashkit generate assets/splash.jpg --mode full
 
 Keep important content near the centre: landscape and foldable screens crop the most. On iOS the image is the launch screen itself. On Android the system splash can only show a colour, so users see the background colour for a moment, then the image until you call `hide()`. Use at least 2000 px on the long side, or an SVG.
 
+**Animated logo:** pass a GIF or animated WebP as the logo (logo mode only for now):
+
+```sh
+npx react-native-splashkit generate assets/logo.gif --background "#ffffff"
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-animated.gif" width="512" alt="Two splash screens recorded on an Android emulator: a purple logo spinning once, and the same logo flipping once in 3D, each ending upright">
+</p>
+
+The system splash shows the first frame, then the animation plays once as soon as the app starts and stays on its last frame. `hide()` waits for the animation to finish, then hides (its promise resolves when hiding starts). Make the first frame your normal logo, so the switch is invisible.
+
+- Up to 2 s and 60 frames, and 1 MB once splashkit has converted it to an animated WebP.
+- Android 9+ and iOS play the WebP. Android 7–8.1 play a GIF copy that splashkit adds only when your `minSdkVersion` is below 28.
+- When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" on Android), the first frame shows instead and `hide()` doesn't wait.
+- `--dark-logo` can be animated too; a still logo on the other side is shown as is.
+- Video files aren't supported yet: convert a short clip to GIF first.
+- Tested on Android emulators (Android 7–8.1 path included). iOS playback is written but not yet checked on a device; if iOS can't play the file, the first frame shows.
+
 **Dark mode:** add `--dark-background`, and `--dark-logo` if the logo itself changes:
 
 ```sh

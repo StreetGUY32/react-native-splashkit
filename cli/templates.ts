@@ -83,6 +83,26 @@ export function iosColorset(light: Rgb, dark: Rgb | undefined): string {
   );
 }
 
+/** Asset catalog data set holding one animated WebP (read at runtime with NSDataAsset). */
+export function iosDataset(): string {
+  return (
+    JSON.stringify(
+      {
+        data: [
+          {
+            'filename': 'animation.webp',
+            'idiom': 'universal',
+            'universal-type-identifier': 'org.webmproject.webp',
+          },
+        ],
+        info: { author: 'react-native-splashkit', version: 1 },
+      },
+      null,
+      2
+    ) + '\n'
+  );
+}
+
 export function iosImageset(hasDark: boolean): string {
   const images: object[] = [];
   for (const scale of [1, 2, 3]) {

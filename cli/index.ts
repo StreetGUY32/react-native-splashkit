@@ -24,6 +24,8 @@ Usage:
   npx react-native-splashkit init                 Guided setup: asks, saves ${CONFIG_FILE}, generates
   npx react-native-splashkit generate             Generate from ${CONFIG_FILE}
   npx react-native-splashkit generate <logo.png|logo.svg> [options]
+  npx react-native-splashkit generate <logo.gif|logo.webp> [options]
+                                                  Animated logo (up to 2 s, plays once)
   npx react-native-splashkit generate <image.png|jpg|svg> --mode full [options]
   npx react-native-splashkit preview [<image>] [options]
                                                   Render the splash to PNGs, no build

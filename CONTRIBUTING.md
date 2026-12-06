@@ -111,6 +111,8 @@ A maintainer will review it, usually within a few days. Expect questions on anyt
 3. Pass: no `BLACK`, every case ends on `app`, and `darkswitch` shows the background change colour. `bg` (colour without the logo) is expected only on `notification`, for about 1 s.
 4. Foldable and tablet: create AVDs from the API 35 image (`avdmanager create avd -n Pixel_Fold -d pixel_fold ...`, same with `pixel_tablet`), then run `run.sh foldable` or `run.sh largescreen`. Logo centre offsets should be within 2 px. A short `BLACK` during fold/unfold is the system switching displays (the home screen does the same).
 
+5. Animated logo: from `example/`, run `node ../lib/cli/index.js generate assets/logo-animated.gif --background "#101010" --dark-background "#000000"` (a pulse; `logo-rotating.gif` spins flat, `logo-flip.gif` flips in 3D), rebuild and install, then `run.sh animation`: the logo must move during the splash and the splash must end on the app. Regenerate with `assets/logo.svg` afterwards (the example ships the still logo).
+
 Not covered yet: OTA reload, Expo Router, split screen, iOS.
 
 ## Releases

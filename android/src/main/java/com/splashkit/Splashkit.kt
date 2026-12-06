@@ -1,8 +1,20 @@
 package com.splashkit
 
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Canvas
+import android.graphics.ImageDecoder
+import android.graphics.Movie
+import android.graphics.drawable.Animatable2
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
@@ -26,6 +38,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
  * Full-image mode (app has drawable splashkit_image): the overlay shows the image, because the system
  * splash can only draw a colour.
  * show(): the system splash can't come back, so the same overlay goes on top of the window.
+ * Animated logo (app has raw splashkit_animation): the system splash shows frame 0, the overlay plays
+ * the animation once and holds the last frame; hide() waits for it to finish.
  */
 object Splashkit {
   private const val FADE_MS = 220L
@@ -42,6 +56,14 @@ object Splashkit {
   @Volatile
   private var overlay: View? = null
 
+  // An animation is running; hide() waits for its end. Every waiting hide() call's callback runs then.
+  private const val ANIMATION_TIMEOUT_MS = 3000L // limit is 2 s; ends the wait if the player never reports
+  private var playing = false
+  private val waiting = mutableListOf<() -> Unit>()
+  private var waitingFade = false
+  private var waitingActivity: Activity? = null
+  private var animationId = 0 // an animation of a destroyed activity may still end; ignore it
+
   val visible: Boolean
     get() = held || overlay != null
 
@@ -50,9 +72,16 @@ object Splashkit {
   fun install(activity: Activity) {
     // If the activity is recreated (fold, config change) after hide(), held is false: no second hold.
     overlay = null // belonged to the previous activity; don't leak it or report it as visible
+    playing = false // its animation went with it
+    animationId++
+    // A hide() was waiting for that animation: finish it now instead of playing again.
+    // ponytail: the recreated activity then starts without the overlay (JS already asked to hide);
+    // re-attach here if a frame of the bare app ever shows.
+    if (waiting.isNotEmpty()) flushWaiting(activity)
     val splash = activity.installSplashScreen()
     splash.setKeepOnScreenCondition { held && overlay == null }
-    splash.setOnExitAnimationListener { fadeOut(it.view, fadeOnExit || overlay != null) { it.remove() } }
+    // Fading the system splash out over a playing animation would show both logos at once: cut it.
+    splash.setOnExitAnimationListener { fadeOut(it.view, (fadeOnExit || overlay != null) && !playing) { it.remove() } }
     // Runs once onCreate (and setContentView) has finished. Skipped if hide() came first.
     // Asynchronous: while the splash is held, every frame re-posts a traversal sync barrier,
     // which would starve a normal message until hide().
@@ -65,7 +94,15 @@ object Splashkit {
     )
   }
 
-  fun hide(activity: Activity?, fade: Boolean) {
+  /** started runs when hiding starts: at once, or when a running animation ends. */
+  fun hide(activity: Activity?, fade: Boolean, started: () -> Unit = {}) {
+    if (playing) {
+      waiting += started
+      waitingFade = fade
+      waitingActivity = activity
+      return
+    }
+    started()
     fadeOnExit = fade
     held = false
     // The keep-on-screen condition is only re-checked on the next draw; an idle app may not draw.
@@ -103,10 +140,13 @@ object Splashkit {
     val img = ImageView(activity).apply {
       if (image != 0) scaleType = ImageView.ScaleType.CENTER_CROP // same as iOS aspect fill
     }
+    val anim = if (image == 0) animation(activity) else null
     val view = object : FrameLayout(activity) {
       fun paint() {
         setBackgroundColor(context.getColor(color))
-        img.setImageResource(if (image != 0) image else logo)
+        // ponytail: a dark mode switch mid-animation keeps the playing (light) frames for the
+        // remaining second or two; reload here if that ever shows.
+        if (anim == null) img.setImageResource(if (image != 0) image else logo)
       }
 
       // uiMode is in React Native's configChanges, so a dark mode switch keeps the activity:
@@ -119,7 +159,7 @@ object Splashkit {
     view.paint()
     view.isClickable = true // swallow touches meant for the app underneath
     view.addView(
-      img,
+      anim ?: img,
       if (image != 0) FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
       else FrameLayout.LayoutParams(icon, icon, Gravity.CENTER)
     )
@@ -135,7 +175,120 @@ object Splashkit {
     overlay = view
   }
 
+  private fun animationEnded(id: Int) {
+    if (id != animationId || !playing) return
+    playing = false
+    flushWaiting(waitingActivity)
+  }
+
+  private fun flushWaiting(activity: Activity?) {
+    val callbacks = waiting.toList()
+    waiting.clear()
+    waitingActivity = null
+    if (callbacks.isNotEmpty()) hide(activity, waitingFade) { callbacks.forEach { it() } }
+  }
+
+  /**
+   * A view playing the logo animation once (it holds the last frame), or null to show the still logo:
+   * no animation in the app, a one-frame file, or animations turned off in the system settings.
+   */
+  private fun animation(activity: Activity): View? {
+    if (!animatorsEnabled(activity)) return null
+    val id = ++animationId
+    val handler = Handler(Looper.getMainLooper())
+    // The safety timer starts with the first frame, so a slow first draw can't cut the animation short.
+    // Asynchronous, like install(): sync barriers must not delay it.
+    val armTimeout = {
+      handler.sendMessageDelayed(
+        Message.obtain(handler) { animationEnded(id) }.apply { isAsynchronous = true },
+        ANIMATION_TIMEOUT_MS
+      )
+      Unit
+    }
+    val view = try {
+      playable(activity, armTimeout) { animationEnded(id) }
+    } catch (e: Exception) {
+      // A broken file must not stop the app from starting: show the still logo.
+      Log.w("Splashkit", "Splash animation could not be played", e)
+      null
+    } ?: return null
+    playing = true
+    return view
+  }
+
+  /** False when the user turned animations off in the system settings ("Remove animations"). */
+  private fun animatorsEnabled(activity: Activity): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      ValueAnimator.areAnimatorsEnabled()
+    } else {
+      Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
+    }
+
+  // ponytail: show() during a hide() that waits for the animation is a no-op (the overlay is still up),
+  // so the pending hide then removes it; queue the show if that case ever matters.
+  private fun playable(activity: Activity, started: () -> Unit, ended: () -> Unit): View? {
+    val res = activity.resources
+    val pkg = activity.packageName
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      val raw = res.getIdentifier("splashkit_animation", "raw", pkg)
+      if (raw == 0) return null
+      val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(res, raw))
+      if (drawable !is AnimatedImageDrawable) return null
+      drawable.repeatCount = 0 // play once; the last frame stays
+      drawable.registerAnimationCallback(object : Animatable2.AnimationCallback() {
+        override fun onAnimationStart(d: Drawable?) = started()
+        override fun onAnimationEnd(d: Drawable?) = ended()
+      })
+      drawable.start()
+      return ImageView(activity).apply { setImageDrawable(drawable) }
+    }
+    val raw = res.getIdentifier("splashkit_animation_legacy", "raw", pkg)
+    if (raw == 0) return null
+    @Suppress("DEPRECATION")
+    val movie = res.openRawResource(raw).use { Movie.decodeStream(it) } ?: return null
+    if (movie.duration() <= 0) return null
+    return MovieView(activity, movie, started, ended)
+  }
+
   private fun fadeOut(view: View, fade: Boolean, end: () -> Unit) {
     view.animate().alpha(0f).setDuration(if (fade) FADE_MS else 0).withEndAction(end).start()
+  }
+}
+
+/** Android 7-8.1: plays a GIF once with the old Movie decoder, scaled to fit, then holds the last frame. */
+@Suppress("DEPRECATION")
+@SuppressLint("ViewConstructor")
+private class MovieView(
+  context: Context,
+  private val movie: Movie,
+  private val started: () -> Unit,
+  private val ended: () -> Unit
+) : View(context) {
+  private var start = 0L
+  private var done = false
+
+  init {
+    setLayerType(LAYER_TYPE_SOFTWARE, null) // Movie draws on a software canvas only
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    if (start == 0L) {
+      start = SystemClock.uptimeMillis()
+      started()
+    }
+    val t = (SystemClock.uptimeMillis() - start).coerceAtMost(movie.duration().toLong())
+    movie.setTime(t.toInt())
+    val scale = minOf(width.toFloat() / movie.width(), height.toFloat() / movie.height())
+    canvas.save()
+    canvas.translate((width - movie.width() * scale) / 2, (height - movie.height() * scale) / 2)
+    canvas.scale(scale, scale)
+    movie.draw(canvas, 0f, 0f)
+    canvas.restore()
+    if (t < movie.duration()) {
+      postInvalidateOnAnimation()
+    } else if (!done) {
+      done = true
+      ended()
+    }
   }
 }

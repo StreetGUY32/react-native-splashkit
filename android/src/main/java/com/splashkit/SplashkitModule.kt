@@ -9,8 +9,8 @@ class SplashkitModule(reactContext: ReactApplicationContext) :
 
   override fun hide(fade: Boolean, promise: Promise) {
     UiThreadUtil.runOnUiThread {
-      Splashkit.hide(reactApplicationContext.currentActivity, fade)
-      promise.resolve(null)
+      // Resolves when hiding starts: at once, or once a running animation ends.
+      Splashkit.hide(reactApplicationContext.currentActivity, fade) { promise.resolve(null) }
     }
   }
 
