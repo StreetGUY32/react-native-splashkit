@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+# [0.2.0](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.1.1...v0.2.0) (2026-12-06)
+
+### Bug Fixes
+
+* follow dark mode switches on the Android splash overlay ([#41](https://github.com/StreetGUY32/react-native-splashkit/issues/41)) ([0add603](https://github.com/StreetGUY32/react-native-splashkit/commit/0add6035f622c4082de091fd3b0cdfd9aad350df))
+* show the logo when another app opens the app on Android 13+ ([fb33cfa](https://github.com/StreetGUY32/react-native-splashkit/commit/fb33cfa0d942880a66bd1b3797bb00cbcd0f399e))
+
+### Features
+
+* play a full-screen video on the splash ([#44](https://github.com/StreetGUY32/react-native-splashkit/issues/44)) ([3a4db9b](https://github.com/StreetGUY32/react-native-splashkit/commit/3a4db9bc23d8f57830d07d0a8da61a817abade11))
+* play an animated GIF or WebP logo on the splash ([#43](https://github.com/StreetGUY32/react-native-splashkit/issues/43)) ([fe9daf2](https://github.com/StreetGUY32/react-native-splashkit/commit/fe9daf2fa8bd2e270699375529508e18b406ac3b))
+
 ## [0.1.1](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.1.0...v0.1.1) (2026-12-04)
 
 ### Performance Improvements
