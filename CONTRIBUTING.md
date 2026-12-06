@@ -104,13 +104,14 @@ A maintainer will review it, usually within a few days. Expect questions on anyt
 
 ## Launch matrix
 
-`example/launch-matrix/run.sh` checks the Android splash on each way an app can start: cold, hot, warm (activity recreated, process alive), deep link, locked device, restore after process death, leaving during the splash, rotation, activity recreate and a dark mode switch while the splash is up. It records the screen and prints what was showing frame by frame.
+`example/launch-matrix/run.sh` checks the Android splash on each way an app can start: cold, hot, warm (activity recreated, process alive), deep link, notification, opened by another app, locked device, restore after process death, leaving during the splash, rotation, activity recreate and a dark mode switch while the splash is up. It records the screen and prints what was showing frame by frame.
 
 1. Start an emulator, then `cd example/android && ./gradlew assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk`.
 2. `example/launch-matrix/run.sh` (or name cases: `run.sh cold deeplink`). Needs ffmpeg and Python with Pillow.
-3. Pass: no `BLACK`, every case ends on `app`, and `darkswitch` shows the background change colour.
+3. Pass: no `BLACK`, every case ends on `app`, and `darkswitch` shows the background change colour. `bg` (colour without the logo) is expected only on `notification`, for about 1 s.
+4. Foldable and tablet: create AVDs from the API 35 image (`avdmanager create avd -n Pixel_Fold -d pixel_fold ...`, same with `pixel_tablet`), then run `run.sh foldable` or `run.sh largescreen`. Logo centre offsets should be within 2 px. A short `BLACK` during fold/unfold is the system switching displays (the home screen does the same).
 
-Not covered yet: notification launch, OTA reload, Expo Router, foldables and large screens, iOS.
+Not covered yet: OTA reload, Expo Router, split screen, iOS.
 
 ## Releases
 

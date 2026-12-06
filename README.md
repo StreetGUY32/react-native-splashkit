@@ -307,6 +307,8 @@ npx react-native-splashkit doctor
 1 problem(s) found.
 ```
 
+After upgrading react-native-splashkit, run `generate` once: a new version can change the generated files, and `doctor` reports them as differing until you do.
+
 See [Check the setup in CI](#check-the-setup-in-ci) for every check.
 
 ### undo
@@ -439,7 +441,7 @@ The JSON output may still change before 1.0.
 
 ## Tested launch paths
 
-Each release runs the Android launch matrix on an Android 15 emulator (release build). Pass means the splash shows without black frames and hands over to the app.
+The Android launch matrix (`example/launch-matrix/run.sh`) is run by hand before each release on Android 15 emulators (release build): Pixel 7a, Pixel Fold and Pixel Tablet. Pass means the splash shows without black frames, the logo stays centred, and the splash hands over to the app.
 
 | Launch path | Android |
 |---|---|
@@ -447,14 +449,20 @@ Each release runs the Android launch matrix on an Android 15 emulator (release b
 | Hot start (app in the background) | pass, no splash (Android shows none) |
 | Warm start (activity recreated, process alive) | pass, no splash flash |
 | Deep link, cold | pass |
+| Opened from a notification | pass; Android 13+ shows only the background colour for about 1 s first (the system asks for that style) |
+| Opened by another app (e.g. Settings) | pass, logo from the start |
 | Cold start while the device is locked | pass |
 | Restore after process death (from recents) | pass |
 | Leave and come back during the splash | pass |
 | Rotate during the splash | pass |
 | Activity recreated during the splash | pass, splash stays up |
 | Dark mode switched during the splash | pass, colours follow |
+| Foldable: cold start folded and unfolded | pass |
+| Foldable: fold or unfold during the splash | pass; the screen goes black for under a second while the phone switches displays, as for every app |
+| Foldable: half-open (tabletop) | pass, logo centred across the hinge |
+| Tablet: cold start landscape and portrait, rotate | pass |
 
-iOS hasn't been run on a device or simulator yet. Notification launch, OTA reload, Expo Router and foldables are not in the matrix yet.
+iOS hasn't been run on a device or simulator yet. OTA reload, Expo Router and split screen are not in the matrix yet.
 
 ## Platform limits
 

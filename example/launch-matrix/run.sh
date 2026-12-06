@@ -1,54 +1,124 @@
 #!/bin/bash
 # Android launch matrix: records each launch path on a connected device or emulator and prints a
 # timeline of what was on screen (splash / app / BLACK / other) per frame.
+# bg = splash colour without the logo: expected for ~1 s on notification launches (Android 13+ SystemUI asks
+# for a colour-only splash); anywhere else it is a failure.
 # Needs: a release build of the example installed, adb, ffmpeg, python3 with Pillow.
-# The example holds the splash 4 s, so each path has time to show it. Expect: no BLACK, every case
-# ends on app. Hold times vary with emulator load; rerun a case that looks off once. Usage: example/launch-matrix/run.sh [case...]   (no args = all cases)
+# The example holds the splash 4 s, so each path has time to show it. A case fails on BLACK or bg beyond
+# its allowance, an end state other than app, a logo more than 2 px off centre, or a missing button; the
+# script exits 1 if any case failed. Hold times vary with emulator load; rerun a failing case once.
+# Usage: example/launch-matrix/run.sh [case...]   (no args = phone cases; groups: foldable, largescreen)
 set -u
 P=splashkit.example; A=$P/.MainActivity
 DIR=$(cd "$(dirname "$0")" && pwd)
 OUT=${OUT:-${TMPDIR:-/tmp}/splashkit-launch-matrix}
+FAILS=0
+fail() { echo "  FAIL: $*"; FAILS=$((FAILS + 1)); }
 
-record() { # name seconds trigger
+# Via a device file: on multi-display devices (foldables) screencap prints a warning into stdout.
+shot() {
+  rm -f "$1"; adb shell rm -f /sdcard/shot.png
+  adb shell screencap -p /sdcard/shot.png 2>/dev/null; adb pull /sdcard/shot.png "$1" &>/dev/null
+  [ -s "$1" ] || fail "no screenshot $1"; }
+record() { # name seconds trigger [allow, see classify.py]
   local n=$1; rm -rf "$OUT/$n"; mkdir -p "$OUT/$n/f" "$OUT/$n/e"
   adb shell screenrecord --time-limit "$2" "/sdcard/$n.mp4" & local rec=$!
   sleep 0.7; bash -c "$3"; wait $rec
   adb pull "/sdcard/$n.mp4" "$OUT/$n/v.mp4" &>/dev/null
   ffmpeg -loglevel error -i "$OUT/$n/v.mp4" -vf fps=20 "$OUT/$n/f/%04d.png"
-  adb exec-out screencap -p > "$OUT/$n/e/end.png"
+  shot "$OUT/$n/e/end.png"
   # screenrecord only writes frames on change, so a static tail can be missing: trust "end".
-  echo "$n: $(python3 "$DIR/classify.py" "$OUT/$n/f" 20) || end: $(python3 "$DIR/classify.py" "$OUT/$n/e" 1 | cut -d' ' -f1)"
+  local tl rc end; tl=$(python3 "$DIR/classify.py" "$OUT/$n/f" 20 "${4:-}"); rc=$?
+  end=$(python3 "$DIR/classify.py" --one "$OUT/$n/e/end.png" 2>/dev/null)
+  echo "$n: $tl || end: $end"
+  [ $rc = 0 ] || fail "$n timeline"; [ "$end" = app ] || fail "$n ends on '$end'"
 }
 start="adb shell am start -n $A >/dev/null"
 fresh() { adb shell am force-stop $P; adb shell input keyevent KEYCODE_HOME; sleep 2; }
 running() { fresh; bash -c "$start"; sleep 7; }
 
-cold()        { fresh; record cold 10 "$start"; }
+cold()        { fresh; record cold 10 "$start" +splash; }
 hot()         { running; adb shell input keyevent KEYCODE_HOME; sleep 1; record hot 4 "$start"; }
 warm()        { running; adb shell settings put global always_finish_activities 1
                 adb shell input keyevent KEYCODE_HOME; sleep 1; record warm 5 "$start"
                 adb shell settings put global always_finish_activities 0; }
-deeplink()    { fresh; record deeplink 10 "adb shell am start -a android.intent.action.VIEW -d splashkitexample://x >/dev/null"; }
+deeplink()    { fresh; record deeplink 10 "adb shell am start -a android.intent.action.VIEW -d splashkitexample://x >/dev/null" +splash; }
 locked()      { fresh; adb shell input keyevent KEYCODE_SLEEP; sleep 2; bash -c "$start"; sleep 1.5
                 adb shell input keyevent KEYCODE_WAKEUP; sleep 0.3; adb shell wm dismiss-keyguard
-                record locked 8 true; }
-restore()     { running; adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am kill $P; sleep 1
-                record restore 10 "adb shell input keyevent KEYCODE_APP_SWITCH; sleep 1.2; adb shell input tap 540 1200"; }
-away()        { fresh; record away 12 "$start; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 2; $start"; }
+                record locked 8 true +splash; }
+restore()     { running; adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am kill $P; sleep 1
+                [ -z "$(adb shell pidof $P)" ] || { fail "restore: am kill left the process running"; return; }
+                record restore 10 "adb shell input keyevent KEYCODE_APP_SWITCH; sleep 1.2; adb shell input tap 540 1200" +splash; }
+# going home shrinks the window; a frame of that animation can read as bg
+away()        { fresh; record away 12 "$start; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 2; $start" bg=0.2,+splash; }
 rotate()      { fresh; adb shell settings put system accelerometer_rotation 0
-                record rotate 10 "$start; sleep 2.5; adb shell settings put system user_rotation 1"
+                # the system's rotation crossfade can read as bg for a few frames
+                record rotate 10 "$start; sleep 2.5; adb shell settings put system user_rotation 1" bg=0.5,+splash
                 adb shell settings put system user_rotation 0; }
-recreate()    { fresh; record recreate 10 "$start; sleep 2.5; adb shell settings put system font_scale 1.3"
+recreate()    { fresh; record recreate 10 "$start; sleep 2.5; adb shell settings put system font_scale 1.3" +splash
                 adb shell settings put system font_scale 1.0; }
-darkswitch()  { fresh; bash -c "$start"; sleep 1.5; adb exec-out screencap -p > "$OUT/light.png"
-                adb shell cmd uimode night yes >/dev/null; sleep 1; adb exec-out screencap -p > "$OUT/dark.png"
+# am kill (not force-stop) keeps the app's notification; tap it by its text in the shade.
+notification(){ running; adb shell pm grant $P android.permission.POST_NOTIFICATIONS
+                adb shell am broadcast -n $P/.PostNotification >/dev/null
+                adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am kill $P; sleep 1
+                adb shell cmd statusbar expand-notifications; sleep 1
+                local xy; xy=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null \
+                  | grep -o 'text="Splashkit launch matrix"[^>]*bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' \
+                  | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | tr -d '[' | tr ']' ',' \
+                  | awk -F, '{print int(($1+$3)/2), int(($2+$4)/2)}')
+                [ -n "$xy" ] || { fail "notification: not found in the shade"; return; }
+                record notification 10 "adb shell input tap $xy" bg=1.5,+splash; }
+# Opened by another app (Settings > App info > Open): splash must show the logo, not only the colour.
+otherapp()    { fresh; adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$P >/dev/null; sleep 2.5
+                local xy; xy=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null \
+                  | grep -o 'content-desc="Open"[^>]*bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' \
+                  | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | tr -d '[' | tr ']' ',' \
+                  | awk -F, '{print int(($1+$3)/2), int(($2+$4)/2)}')
+                [ -n "$xy" ] || { fail "otherapp: Open button not found (phone layout only)"; return; }
+                record otherapp 9 "adb shell input tap $xy" +splash; }
+darkswitch()  { fresh; bash -c "$start"; sleep 1.5; shot "$OUT/light.png"
+                adb shell cmd uimode night yes >/dev/null; sleep 1; shot "$OUT/dark.png"
                 adb shell cmd uimode night no >/dev/null
                 python3 -c "from PIL import Image
-for f in ('light', 'dark'):
-    im = Image.open('$OUT/' + f + '.png').convert('RGB'); print('darkswitch', f, 'background', im.getpixel((im.width // 20, im.height // 2)))"; }
+px = [Image.open('$OUT/' + f + '.png').convert('RGB') for f in ('light', 'dark')]
+px = [im.getpixel((im.width // 20, im.height // 2)) for im in px]
+print('darkswitch background light', px[0], 'dark', px[1]); exit(px[0] == px[1])" || fail "darkswitch colour did not change"; }
+
+# Foldable emulator only (Pixel Fold AVD). Fold state takes a few seconds to settle.
+centred() { # name image: print logo centre offset from screen centre in px (letterbox cropped)
+  python3 -c "from PIL import Image
+im = Image.open('$2').convert('RGB'); box = im.point(lambda v: 255 if v > 8 else 0).getbbox(); im = im.crop(box); w, h = im.size
+pur = lambda p: p[2] > 180 and p[0] < 170 and p[1] < 110
+xs = [x for x in range(w) if pur(im.getpixel((x, h // 2)))]
+ys = [y for y in range(h) if pur(im.getpixel((min(xs) + 4 if xs else w // 2, y)))]
+dx = (min(xs) + max(xs)) // 2 - w // 2 if xs else None; dy = (min(ys) + max(ys)) // 2 - h // 2 if ys else None
+print('$1', 'screen', w, 'x', h, 'logo centre offset', dx, dy); exit(dx is None or dy is None or abs(dx) > 2 or abs(dy) > 2)" \
+  || fail "$1 logo not centred"; }
+centrelast() { local f; f=$(lastsplash "$1"); if [ -n "$f" ]; then centred "$1-centre" "$f"; else fail "$1: no splash frame"; fi; }
+lastsplash() { # name: newest frame of a recording labelled splash
+  for f in $(ls -r "$OUT/$1/f"); do
+    [ "$(python3 "$DIR/classify.py" --one "$OUT/$1/f/$f")" = splash ] && { echo "$OUT/$1/f/$f"; return; }
+  done; }
+folded()      { adb emu fold >/dev/null; sleep 6; }
+unfolded()    { adb emu unfold >/dev/null; sleep 6; }
+coldfolded()  { folded; fresh; record coldfolded 10 "$start" +splash; }
+coldopen()    { unfolded; fresh; record coldopen 10 "$start" +splash; }
+# The system blacks the screen while it switches displays (home screen too) and dims around it.
+foldduring()  { unfolded; fresh; record foldduring 12 "$start; sleep 1.5; adb emu fold >/dev/null" BLACK=1.5,bg=1.5,+splash; }
+unfoldduring(){ folded; fresh; record unfoldduring 12 "$start; sleep 1.5; adb emu unfold >/dev/null" BLACK=1.5,bg=1.5,+splash; }
+foldcentre()  { centrelast foldduring; centrelast unfoldduring; }
+halfopen()    { unfolded; adb emu posture 2 >/dev/null; sleep 4; fresh; bash -c "$start"; sleep 2; shot "$OUT/halfopen.png"; centred halfopen "$OUT/halfopen.png"; adb emu posture 3 >/dev/null; }
+foldable()    { coldfolded; coldopen; foldduring; unfoldduring; foldcentre; halfopen; unfolded; }
+
+# Large screen (Pixel Tablet AVD, natural landscape).
+coldportrait(){ adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 1; sleep 2
+                fresh; record coldportrait 10 "$start" +splash; adb shell settings put system user_rotation 0; }
+largescreen() { cold; coldportrait; rotate
+                centrelast cold; centrelast coldportrait; centrelast rotate; }
 
 mkdir -p "$OUT"
-for c in "${@:-cold hot warm deeplink locked restore away rotate recreate darkswitch}"; do
+for c in "${@:-cold hot warm deeplink notification otherapp locked restore away rotate recreate darkswitch}"; do
   for one in $c; do $one; done
 done
 echo "frames and videos: $OUT"
+[ $FAILS = 0 ] && echo "all passed" || { echo "$FAILS failed"; exit 1; }
