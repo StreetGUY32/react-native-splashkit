@@ -75,6 +75,21 @@ describe('generate', () => {
     expect(files.has('android/app/src/main/res/values/splashkit.xml')).toBe(
       true
     );
+    // Icon when another app opens this one too (Android 13+ defaults to colour only).
+    expect(
+      Buffer.from(
+        files.get('android/app/src/main/res/values/splashkit.xml') ?? '',
+        'base64'
+      ).toString()
+    ).toContain(
+      'windowSplashScreenBehavior" tools:targetApi="33">icon_preferred'
+    );
+    expect(
+      Buffer.from(
+        files.get('android/app/src/main/res/values/splashkit.xml') ?? '',
+        'base64'
+      ).toString()
+    ).toContain('xmlns:tools="http://schemas.android.com/tools"');
     expect(
       [...files.keys()].some((f) =>
         /SplashkitLogo-[0-9a-f]{8}\.imageset\/logo@3x\.png$/.test(f)
