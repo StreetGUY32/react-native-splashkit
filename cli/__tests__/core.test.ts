@@ -64,6 +64,45 @@ beforeEach(() => {
 
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+// A 200×100 logo whose box grows each frame; frame 0 is the full box.
+async function writeGif(file: string, frames: number, delayMs: number) {
+  const pages: Buffer[] = [];
+  for (let i = 0; i < frames; i++) {
+    const inset = i === 0 ? 0 : (i % 5) * 4;
+    pages.push(
+      await sharp({
+        create: {
+          width: 200,
+          height: 100,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        },
+      })
+        .composite([
+          {
+            input: await sharp({
+              create: {
+                width: 200 - 2 * inset,
+                height: 100 - 2 * inset,
+                channels: 4,
+                background: { r: 124, g: 58, b: 237, alpha: 1 },
+              },
+            })
+              .png()
+              .toBuffer(),
+            left: inset,
+            top: inset,
+          },
+        ])
+        .png()
+        .toBuffer()
+    );
+  }
+  await sharp(pages, { join: { animated: true } })
+    .gif({ delay: Array(frames).fill(delayMs), loop: 1 })
+    .toFile(file);
+}
+
 describe('generate', () => {
   it('writes both platforms, then a second run changes nothing', async () => {
     const first = await plan(opts);
@@ -244,6 +283,106 @@ describe('generate', () => {
     await expect(
       plan({ ...opts, background: undefined, mode: 'full' })
     ).rejects.toMatchObject({ code: 'MISSING_BACKGROUND' });
+  });
+
+  it('an animated logo writes the animation per platform, frame 0 as the still splash', async () => {
+    const gif = path.join(root, 'logo.gif');
+    await writeGif(gif, 10, 100);
+    const p = await plan({ ...opts, logo: gif });
+    apply(p);
+    const res = path.join(root, 'android/app/src/main/res');
+    const webp = fs.readFileSync(
+      path.join(res, 'raw/splashkit_animation.webp')
+    );
+    const meta = await sharp(webp).metadata();
+    expect(meta.pages).toBe(10);
+    expect(meta.width).toBe(288 * 4); // Android icon canvas, so frame 0 lines up
+    // The timing checked on the input is the timing that plays.
+    expect((meta.delay ?? []).reduce((a, b) => a + b, 0)).toBe(1000);
+    // Frame 0 of the animation is the same picture as the still icon the system splash shows.
+    const frame0 = await sharp(webp).raw().toBuffer();
+    const still = await sharp(
+      path.join(res, 'drawable-xxxhdpi/splashkit_logo.png')
+    )
+      .raw()
+      .toBuffer();
+    // Same placement; lossy WebP only shifts a few edge values.
+    const off = frame0.filter(
+      (v, i) => Math.abs(v - (still[i] ?? 0)) > 20
+    ).length;
+    expect(off / frame0.length).toBeLessThan(0.001);
+    // Example has no minSdk in the copied files: Android 7-8.1 get a GIF too.
+    expect(
+      fs.existsSync(path.join(res, 'raw/splashkit_animation_legacy.gif'))
+    ).toBe(true);
+    // No dark logo: no dark animation.
+    expect(fs.existsSync(path.join(res, 'raw-night'))).toBe(false);
+    const assets = path.join(root, 'ios/SplashkitExample/Images.xcassets');
+    expect(
+      (
+        await sharp(
+          path.join(assets, 'SplashkitAnimation.dataset/animation.webp')
+        ).metadata()
+      ).pages
+    ).toBe(10);
+    expect(
+      fs.existsSync(path.join(assets, 'SplashkitAnimationDark.dataset'))
+    ).toBe(false);
+
+    // Back to a still logo: every animation file goes.
+    apply(await plan(opts));
+    expect(fs.existsSync(path.join(res, 'raw'))).toBe(false);
+    expect(fs.existsSync(path.join(assets, 'SplashkitAnimation.dataset'))).toBe(
+      false
+    );
+  });
+
+  it('a still side of an animated splash gets a one-frame animation; minSdk 28+ skips the GIF', async () => {
+    const gif = path.join(root, 'logo.gif');
+    await writeGif(gif, 4, 100);
+    fs.writeFileSync(
+      path.join(root, 'android/build.gradle'),
+      'buildscript {\n  ext {\n    // minSdkVersion = 21\n    minSdkVersion = 28\n  }\n}\n'
+    );
+    apply(await plan({ ...opts, logo: gif, darkLogo: opts.logo }));
+    const res = path.join(root, 'android/app/src/main/res');
+    expect(
+      (
+        await sharp(
+          path.join(res, 'raw-night/splashkit_animation.webp')
+        ).metadata()
+      ).pages ?? 1
+    ).toBe(1);
+    expect(
+      fs.existsSync(path.join(res, 'raw/splashkit_animation_legacy.gif'))
+    ).toBe(false);
+    // iOS: the still dark logo is a one-frame data set, so the light animation never plays in dark mode.
+    const dark = path.join(
+      root,
+      'ios/SplashkitExample/Images.xcassets/SplashkitAnimationDark.dataset/animation.webp'
+    );
+    expect((await sharp(dark).metadata()).pages ?? 1).toBe(1);
+  });
+
+  it('rejects an animation that is too long, or in full mode', async () => {
+    const gif = path.join(root, 'logo.gif');
+    await writeGif(gif, 25, 100); // 2.5 s
+    await expect(plan({ ...opts, logo: gif })).rejects.toMatchObject({
+      code: 'ANIMATION_TOO_LONG',
+    });
+    await writeGif(gif, 5, 100);
+    await expect(
+      plan({ ...opts, logo: gif, mode: 'full' })
+    ).rejects.toMatchObject({ code: 'ANIMATION_FULL_MODE' });
+    await writeGif(gif, 61, 20);
+    await expect(plan({ ...opts, logo: gif })).rejects.toMatchObject({
+      code: 'ANIMATION_TOO_MANY_FRAMES',
+    });
+    // Players show 0 ms frames for about 100 ms: 25 of them is 2.5 s.
+    await writeGif(gif, 25, 0);
+    await expect(plan({ ...opts, logo: gif })).rejects.toMatchObject({
+      code: 'ANIMATION_TOO_LONG',
+    });
   });
 
   it('dry run writes nothing', async () => {

@@ -76,6 +76,13 @@ const FULL_MAX_PX = 2868;
 // The system splash and the overlay both load the logo at every cold start. Above about 140 KB
 // a VectorDrawable loads slower than the PNGs (API 35 emulator: 141 KB ≈ PNG, 700 KB +0.8 s).
 const MAX_VECTOR_BYTES = 100_000;
+// Animated logo: the splash waits for the animation to finish, so keep it short.
+const MAX_ANIMATION_MS = 2000;
+const MAX_ANIMATION_FRAMES = 60;
+const MAX_ANIMATION_INPUT_BYTES = 10_000_000;
+const MAX_ANIMATION_OUTPUT_BYTES = 1_000_000;
+// Android 9 (API 28) added AnimatedImageDrawable; older versions play a GIF with Movie.
+const ANIMATED_IMAGE_MIN_SDK = 28;
 const THEME = '@style/Theme.Splashkit';
 const STATE_FILE = '.splashkit/last-run.json';
 
@@ -109,6 +116,8 @@ export type Source = {
   isSvg: boolean;
   width: number;
   height: number;
+  /** GIF or WebP with more than one frame. Frame 0 is what every still output shows. */
+  animated: boolean;
 };
 
 export async function readImage(file: string, flag: string): Promise<Source> {
@@ -116,7 +125,7 @@ export async function readImage(file: string, flag: string): Promise<Source> {
     throw new SplashkitError(
       'IMAGE_NOT_FOUND',
       `${flag} file not found: ${file}`,
-      'Pass the path to a PNG, JPEG or SVG file.'
+      'Pass the path to a PNG, JPEG, SVG, GIF or WebP file.'
     );
   }
   const bytes = fs.readFileSync(file);
@@ -127,25 +136,51 @@ export async function readImage(file: string, flag: string): Promise<Source> {
     throw new SplashkitError(
       'IMAGE_UNREADABLE',
       `${flag} could not be read as an image: ${file}`,
-      'Use a PNG, JPEG or SVG file.'
+      'Use a PNG, JPEG, SVG, GIF or WebP file.'
     );
   }
   if (
     !meta.width ||
     !meta.height ||
-    !['png', 'jpeg', 'svg'].includes(meta.format)
+    !['png', 'jpeg', 'svg', 'gif', 'webp'].includes(meta.format)
   ) {
     throw new SplashkitError(
       'IMAGE_UNSUPPORTED',
-      `${flag} must be a PNG, JPEG or SVG (got ${meta.format ?? 'unknown'}).`,
-      'Export it as PNG (at least 400 px wide) or SVG.'
+      `${flag} must be a PNG, JPEG, SVG, GIF or WebP (got ${meta.format ?? 'unknown'}).`,
+      'Export it as PNG (at least 400 px wide), SVG, or for an animation GIF/WebP.'
     );
+  }
+  const animated = (meta.pages ?? 1) > 1;
+  if (animated) {
+    // Players show a GIF frame with a 0-10 ms delay for about 100 ms; count it the same way.
+    const delays = meta.delay ?? Array<number>(meta.pages ?? 1).fill(100);
+    const ms = delays.reduce((a, d) => a + (d <= 10 ? 100 : d), 0);
+    const limit = (code: string, what: string) =>
+      new SplashkitError(
+        code,
+        `${flag} animation is ${what}.`,
+        `Keep it to ${MAX_ANIMATION_MS / 1000} s, ${MAX_ANIMATION_FRAMES} frames and ${MAX_ANIMATION_INPUT_BYTES / 1_000_000} MB: the splash waits for it to finish.`
+      );
+    if ((meta.pages ?? 1) > MAX_ANIMATION_FRAMES) {
+      throw limit('ANIMATION_TOO_MANY_FRAMES', `${meta.pages} frames`);
+    }
+    if (ms > MAX_ANIMATION_MS) {
+      throw limit('ANIMATION_TOO_LONG', `${(ms / 1000).toFixed(2)} s long`);
+    }
+    if (bytes.length > MAX_ANIMATION_INPUT_BYTES) {
+      throw limit(
+        'ANIMATION_FILE_TOO_LARGE',
+        `${(bytes.length / 1_000_000).toFixed(1)} MB`
+      );
+    }
   }
   return {
     bytes,
     isSvg: meta.format === 'svg',
     width: meta.width,
-    height: meta.height,
+    // Animated: sharp reports the first frame's height as pageHeight.
+    height: animated ? (meta.pageHeight ?? meta.height) : meta.height,
+    animated,
   };
 }
 
@@ -190,6 +225,74 @@ async function androidIcon(
     .composite([{ input: logo, gravity: 'center' }])
     .png()
     .toBuffer();
+}
+
+/**
+ * Every frame scaled to w×h (aspect kept), centred on a square canvas when given (Android's icon
+ * canvas, so frame 0 lines up with the system splash icon), as an animated WebP that plays once,
+ * or as a GIF flattened onto the background (GIF has only on/off transparency).
+ */
+// ponytail: sharp holds every frame at full size: 60 frames on the 1152 px canvas peak near 320 MB in the
+// CLI; render frame by frame if that ever matters.
+async function animation(
+  src: Source,
+  w: number,
+  h: number,
+  canvas: number | undefined,
+  gifBackground?: t.Rgb
+): Promise<Buffer> {
+  const clear = { r: 0, g: 0, b: 0, alpha: 0 };
+  let img = (
+    src.isSvg
+      ? sharp(src.bytes, {
+          density: Math.min(Math.max((72 * w) / src.width, 72), 2400),
+        })
+      : sharp(src.bytes, { pages: -1 })
+  ).resize(w, h, { fit: 'contain', background: clear });
+  if (canvas) {
+    const x = Math.floor((canvas - w) / 2);
+    const y = Math.floor((canvas - h) / 2);
+    img = img.extend({
+      left: x,
+      right: canvas - w - x,
+      top: y,
+      bottom: canvas - h - y,
+      background: clear,
+    });
+  }
+  return gifBackground
+    ? img.flatten({ background: gifBackground }).gif({ loop: 1 }).toBuffer()
+    : img.webp({ quality: 80, loop: 1 }).toBuffer();
+}
+
+function checkAnimationSize(file: Buffer | null, platform: string) {
+  if (file && file.length > MAX_ANIMATION_OUTPUT_BYTES) {
+    throw new SplashkitError(
+      'ANIMATION_TOO_LARGE',
+      `The ${platform} animation would be ${Math.round(file.length / 1000)} KB; the limit is ${MAX_ANIMATION_OUTPUT_BYTES / 1000} KB, so the app stays small and starts fast.`,
+      'Use fewer frames, a smaller --logo-width or simpler art.'
+    );
+  }
+}
+
+/**
+ * minSdk from the usual Gradle files, the app module first (it wins over the root ext value);
+ * undefined when not found, which is treated as below 28.
+ */
+function androidMinSdk(root: string): number | undefined {
+  for (const f of [
+    'android/app/build.gradle',
+    'android/build.gradle',
+    'android/gradle.properties',
+  ]) {
+    const abs = path.join(root, f);
+    if (!fs.existsSync(abs)) continue;
+    for (const line of fs.readFileSync(abs, 'utf8').split('\n')) {
+      const m = /^\s*(?:ext\.)?minSdk(?:Version)?\s*[=:]?\s*(\d+)/.exec(line);
+      if (m?.[1]) return Number(m[1]);
+    }
+  }
+  return undefined;
 }
 
 // ---------- project discovery ----------
@@ -345,6 +448,14 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
   const darkLogo = opts.darkLogo
     ? await readImage(opts.darkLogo, '--dark-logo')
     : undefined;
+  const animated = Boolean(logo.animated || darkLogo?.animated);
+  if (full && animated) {
+    throw new SplashkitError(
+      'ANIMATION_FULL_MODE',
+      'Animated splashes work in logo mode only for now.',
+      'Drop --mode full, or use a still image for the full-screen splash.'
+    );
+  }
   // ponytail: dominant colour of the light image only; pass --dark-background for dark mode.
   const stats = full && !opts.background && (await sharp(logo.bytes).stats());
   if (!opts.background && !(stats && stats.isOpaque)) {
@@ -479,6 +590,27 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
           : null
       );
     }
+    // Animated logo: the overlay plays these once the app starts; the system splash shows frame 0.
+    // A still side gets a one-frame file, so light and dark take the same path at runtime.
+    const legacy =
+      animated && (androidMinSdk(root) ?? 0) < ANIMATED_IMAGE_MIN_SDK;
+    for (const [dir, src, bg] of [
+      ['raw', logo, background],
+      ['raw-night', darkLogo, darkBackground ?? background],
+    ] as const) {
+      const webp =
+        animated && src
+          ? await animation(src, w * 4, h * 4, ANDROID_CANVAS_DP * 4)
+          : null;
+      checkAnimationSize(webp, 'Android');
+      files.set(path.join(res, dir, 'splashkit_animation.webp'), webp);
+      const gif =
+        legacy && src
+          ? await animation(src, w * 3, h * 3, ANDROID_CANVAS_DP * 3, bg)
+          : null;
+      checkAnimationSize(gif, 'Android 7-8.1 (GIF)');
+      files.set(path.join(res, dir, 'splashkit_animation_legacy.gif'), gif);
+    }
     files.set(
       path.join(res, 'drawable-nodpi', 'splashkit_image.png'),
       full ? await render(logo, w, h) : null
@@ -603,6 +735,20 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
           : t.iosImageset(Boolean(darkLogo))
       )
     );
+    for (const [name, src] of [
+      ['SplashkitAnimation', logo],
+      ['SplashkitAnimationDark', darkLogo],
+    ] as const) {
+      const set = path.join(assets, `${name}.dataset`);
+      const on = animated && src;
+      const webp = on ? await animation(src, w * 3, h * 3, undefined) : null;
+      checkAnimationSize(webp, 'iOS');
+      files.set(path.join(set, 'animation.webp'), webp);
+      files.set(
+        path.join(set, 'Contents.json'),
+        on ? Buffer.from(t.iosDataset()) : null
+      );
+    }
     files.set(
       path.join(assets, 'SplashkitBackground.colorset', 'Contents.json'),
       Buffer.from(t.iosColorset(background, darkBackground))
