@@ -19,6 +19,7 @@ import { doctor } from '../doctor';
 import { preview } from '../preview';
 
 const EXAMPLE = path.join(__dirname, '..', '..', 'example');
+const VIDEOS = path.join(__dirname, 'fixtures', 'video');
 const LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" rx="20" fill="#7c3aed"/></svg>`;
 
 let root: string;
@@ -385,6 +386,123 @@ describe('generate', () => {
     });
   });
 
+  it('full mode copies a video to both platforms, and a run without it deletes it', async () => {
+    const full = {
+      ...opts,
+      mode: 'full' as const,
+      logo: path.join(VIDEOS, 'frame.png'),
+      video: path.join(VIDEOS, 'ok.mp4'),
+    };
+    const p = await plan(full);
+    const codes = p.warnings.map((w) => w.code);
+    expect(codes).toContain('VIDEO_EDGE_MISMATCH'); // test pattern edges vs #101010
+    expect(codes).not.toContain('VIDEO_IMAGE_MISMATCH');
+    apply(p);
+    const bytes = fs.readFileSync(path.join(VIDEOS, 'ok.mp4'));
+    const res = path.join(root, 'android/app/src/main/res');
+    expect(fs.readFileSync(path.join(res, 'raw/splashkit_video.mp4'))).toEqual(
+      bytes
+    );
+    expect(fs.existsSync(path.join(res, 'raw-night'))).toBe(false);
+    const assets = path.join(root, 'ios/SplashkitExample/Images.xcassets');
+    const set = path.join(assets, 'SplashkitVideo.dataset');
+    expect(fs.readFileSync(path.join(set, 'video.mp4'))).toEqual(bytes);
+    expect(fs.readFileSync(path.join(set, 'Contents.json'), 'utf8')).toContain(
+      'public.mpeg-4'
+    );
+    const storyboard = path.join(
+      root,
+      'ios/SplashkitExample/LaunchScreen.storyboard'
+    );
+    expect(fs.readFileSync(storyboard, 'utf8')).toContain('multiplier="1.25"');
+
+    // MOV keeps its type on iOS; a dark video goes to raw-night and the dark data set.
+    apply(
+      await plan({
+        ...full,
+        video: path.join(VIDEOS, 'ok.mov'),
+        darkVideo: path.join(VIDEOS, 'ok.mp4'),
+      })
+    );
+    expect(fs.existsSync(path.join(set, 'video.mp4'))).toBe(false);
+    expect(fs.readFileSync(path.join(set, 'Contents.json'), 'utf8')).toContain(
+      'com.apple.quicktime-movie'
+    );
+    expect(fs.existsSync(path.join(res, 'raw-night/splashkit_video.mp4'))).toBe(
+      true
+    );
+    expect(
+      fs.existsSync(path.join(assets, 'SplashkitVideoDark.dataset/video.mp4'))
+    ).toBe(true);
+
+    apply(await plan({ ...full, video: undefined }));
+    expect(fs.existsSync(path.join(res, 'raw'))).toBe(false);
+    expect(fs.existsSync(set)).toBe(false);
+    expect(fs.readFileSync(storyboard, 'utf8')).not.toContain(
+      'multiplier="1.25"'
+    );
+  });
+
+  it('rejects a video that would not play the same everywhere, with an ffmpeg fix', async () => {
+    const full = {
+      ...opts,
+      mode: 'full' as const,
+      logo: path.join(VIDEOS, 'frame.png'),
+    };
+    for (const [file, code] of [
+      ['notvideo.mp4', 'VIDEO_NOT_MP4'],
+      ['hevc.mp4', 'VIDEO_CODEC'],
+      ['high10.mp4', 'VIDEO_PROFILE'],
+      ['avc3.mp4', 'VIDEO_AVC3'],
+      ['fragmented.mp4', 'VIDEO_FRAGMENTED'],
+      ['rotated.mp4', 'VIDEO_ROTATED'],
+      ['big.mp4', 'VIDEO_TOO_LARGE'],
+      ['fps60.mp4', 'VIDEO_FPS'],
+      ['long.mp4', 'VIDEO_TOO_LONG'],
+    ]) {
+      const err = await plan({ ...full, video: path.join(VIDEOS, file!) }).then(
+        () => undefined,
+        (e: SplashkitError) => e
+      );
+      expect([file, err?.code]).toEqual([file, code]);
+      expect(err?.hint).toMatch(/^ffmpeg -i /);
+    }
+    const audio = await plan({
+      ...full,
+      video: path.join(VIDEOS, 'audio.mp4'),
+    });
+    expect(audio.warnings.map((w) => w.code)).toContain('VIDEO_AUDIO');
+    await expect(
+      plan({ ...opts, video: path.join(VIDEOS, 'ok.mp4') })
+    ).rejects.toMatchObject({ code: 'VIDEO_NEEDS_FULL_MODE' });
+    await expect(
+      plan({ ...full, darkVideo: path.join(VIDEOS, 'ok.mp4') })
+    ).rejects.toMatchObject({ code: 'DARK_VIDEO_WITHOUT_VIDEO' });
+  });
+
+  it('takes hex or rgb() colours; alpha is dropped with a warning', async () => {
+    for (const background of ['#101010', '101010', '#111', 'rgb(16, 16, 16)']) {
+      const p = await plan({ ...opts, background });
+      expect(p.warnings.map((w) => w.code)).not.toContain(
+        'COLOR_ALPHA_IGNORED'
+      );
+    }
+    const p = await plan({ ...opts, background: 'rgba(16,16,16,0.5)' });
+    expect(p.inputs.background).toEqual({ r: 16, g: 16, b: 16 });
+    expect(p.warnings.map((w) => w.code)).toContain('COLOR_ALPHA_IGNORED');
+    const hex = await plan({ ...opts, background: '#10101080' });
+    expect(hex.inputs.background).toEqual({ r: 16, g: 16, b: 16 });
+    expect(hex.warnings.map((w) => w.code)).toContain('COLOR_ALPHA_IGNORED');
+    expect((await plan({ ...opts, background: '#101010ff' })).warnings).toEqual(
+      []
+    );
+    for (const background of ['rgb(300,0,0)', 'rgba(1,2,3,2)', '#12345']) {
+      await expect(plan({ ...opts, background })).rejects.toMatchObject({
+        code: 'INVALID_COLOR',
+      });
+    }
+  });
+
   it('dry run writes nothing', async () => {
     const before = snapshot(root);
     await plan(opts);
@@ -462,6 +580,22 @@ describe('preview', () => {
     expect(await pixel('.splashkit/preview/phone-light.png', 0, 852)).toEqual([
       786, 1704, 0x7c, 0x3a, 0xed,
     ]);
+  });
+
+  it('with a video, full mode fills phones but fits wide screens on the background', async () => {
+    const p = await plan({
+      ...opts,
+      mode: 'full',
+      logo: path.join(VIDEOS, 'frame.png'),
+      video: path.join(VIDEOS, 'ok.mp4'),
+    });
+    await preview(root, p.inputs);
+    // 9:16 image: covers the phone; on the near-square foldable the sides are the background.
+    const phone = await pixel('.splashkit/preview/phone-light.png', 0, 852);
+    expect(phone.slice(2)).not.toEqual([0x10, 0x10, 0x10]);
+    expect(
+      await pixel('.splashkit/preview/foldable-light.png', 0, 820)
+    ).toEqual([1580, 1640, 0x10, 0x10, 0x10]);
   });
 
   it('full mode crops the image to fill the screen', async () => {

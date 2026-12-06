@@ -84,15 +84,18 @@ export function iosColorset(light: Rgb, dark: Rgb | undefined): string {
 }
 
 /** Asset catalog data set holding one animated WebP (read at runtime with NSDataAsset). */
-export function iosDataset(): string {
+export function iosDataset(
+  filename = 'animation.webp',
+  uti = 'org.webmproject.webp'
+): string {
   return (
     JSON.stringify(
       {
         data: [
           {
-            'filename': 'animation.webp',
+            'filename': filename,
             'idiom': 'universal',
-            'universal-type-identifier': 'org.webmproject.webp',
+            'universal-type-identifier': uti,
           },
         ],
         info: { author: 'react-native-splashkit', version: 1 },
@@ -157,27 +160,47 @@ export function iosStoryboard(opts: {
   height: number;
   background: Rgb;
   full: boolean;
+  /** Full mode with a video: fill phones, fit wider screens (zoom past fit by at most this). */
+  fitZoom?: number;
 }): string {
-  const { imageName, width, height, background: c, full } = opts;
+  const { imageName, width, height, background: c, full, fitZoom } = opts;
   const w = String(width);
   const h = String(height);
-  const imageView = full
-    ? `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
+  const imageView = fitZoom
+    ? `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="1" verticalHuggingPriority="1" horizontalCompressionResistancePriority="1" verticalCompressionResistancePriority="1" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" secondItem="spk-lo-go1" secondAttribute="height" multiplier="${w}:${h}" id="spk-ar-001"/>
+                                </constraints>
+                            </imageView>`
+    : full
+      ? `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFill" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
                                 <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                             </imageView>`
-    : `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
+      : `<imageView clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="${imageName}" translatesAutoresizingMaskIntoConstraints="NO" id="spk-lo-go1">
                                 <rect key="frame" x="${(393 - width) / 2}" y="${(852 - height) / 2}" width="${w}" height="${h}"/>
                                 <constraints>
                                     <constraint firstAttribute="width" constant="${w}" id="spk-wd-th1"/>
                                     <constraint firstAttribute="height" constant="${h}" id="spk-ht-hg1"/>
                                 </constraints>
                             </imageView>`;
-  const constraints = full
-    ? `<constraint firstItem="spk-lo-go1" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="spk-tp-001"/>
+  // Fit zoom: cover the screen (optional), but never more than fitZoom × the screen on either side
+  // (required); the low-priority equal picks the smallest size that covers. Hugging and compression
+  // resistance at 1: the image's pixel size must not pull the view toward the cap.
+  const constraints = fitZoom
+    ? `<constraint firstItem="spk-lo-go1" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="spk-cx-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="spk-cy-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="width" relation="greaterThanOrEqual" secondItem="Ze5-6b-2t3" secondAttribute="width" priority="750" id="spk-wg-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="height" relation="greaterThanOrEqual" secondItem="Ze5-6b-2t3" secondAttribute="height" priority="750" id="spk-hg-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="width" relation="lessThanOrEqual" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="${fitZoom}" id="spk-wl-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="height" relation="lessThanOrEqual" secondItem="Ze5-6b-2t3" secondAttribute="height" multiplier="${fitZoom}" id="spk-hl-001"/>
+                            <constraint firstItem="spk-lo-go1" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" priority="250" id="spk-we-001"/>`
+    : full
+      ? `<constraint firstItem="spk-lo-go1" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="spk-tp-001"/>
                             <constraint firstItem="spk-lo-go1" firstAttribute="bottom" secondItem="Ze5-6b-2t3" secondAttribute="bottom" id="spk-bt-001"/>
                             <constraint firstItem="spk-lo-go1" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="spk-ld-001"/>
                             <constraint firstItem="spk-lo-go1" firstAttribute="trailing" secondItem="Ze5-6b-2t3" secondAttribute="trailing" id="spk-tr-001"/>`
-    : `<constraint firstItem="spk-lo-go1" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="spk-cx-001"/>
+      : `<constraint firstItem="spk-lo-go1" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="spk-cx-001"/>
                             <constraint firstItem="spk-lo-go1" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="spk-cy-001"/>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- ${GENERATED_NOTE} -->

@@ -16,6 +16,8 @@ export type Config = {
   darkBackground?: string;
   logoWidth?: number;
   platforms?: Platform[];
+  video?: string;
+  darkVideo?: string;
 };
 
 const TYPES: Record<keyof Config, string> = {
@@ -26,6 +28,8 @@ const TYPES: Record<keyof Config, string> = {
   darkBackground: 'string',
   logoWidth: 'number',
   platforms: 'object',
+  video: 'string',
+  darkVideo: 'string',
 };
 
 /** Every key splashkit.config.json and the Expo plugin accept (the README's options table lists the same). */
@@ -119,5 +123,7 @@ export function toOptions(
     logoWidth: config.logoWidth ?? defaultLogoWidth,
     mode: config.mode,
     platforms: config.platforms,
+    video: config.video && path.resolve(root, config.video),
+    darkVideo: config.darkVideo && path.resolve(root, config.darkVideo),
   };
 }

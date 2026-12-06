@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import { readVideo, type Video } from './mp4';
 import { svgToVector } from './vector';
 import * as t from './templates';
 
@@ -26,6 +27,9 @@ export type GenerateOptions = {
   mode?: Mode;
   /** Defaults to every platform folder found in the project. */
   platforms?: Platform[];
+  /** Full mode: MP4/MOV played over the image (its first frame) once the app starts. */
+  video?: string;
+  darkVideo?: string;
 };
 
 type Action = 'create' | 'update' | 'delete' | 'unchanged';
@@ -41,6 +45,9 @@ export type Inputs = {
   /** Logo mode: logo box in dp. Full mode: image size in px. */
   w: number;
   h: number;
+  /** Full mode with a video: phones crop to fill, wider screens fit (see FIT_ZOOM). */
+  video?: Video;
+  darkVideo?: Video;
 };
 type Plan = {
   root: string;
@@ -83,32 +90,64 @@ const MAX_ANIMATION_INPUT_BYTES = 10_000_000;
 const MAX_ANIMATION_OUTPUT_BYTES = 1_000_000;
 // Android 9 (API 28) added AnimatedImageDrawable; older versions play a GIF with Movie.
 const ANIMATED_IMAGE_MIN_SDK = 28;
+/**
+ * Full mode with a video: the image and video zoom past "fit" by at most this much. Phones
+ * (about 9:19.5 against a 9:16 video) still fill; wider screens show at least 80% of each
+ * side, with the background colour around it. Runtime and storyboard use the same number.
+ */
+export const FIT_ZOOM = 1.25;
 const THEME = '@style/Theme.Splashkit';
 const STATE_FILE = '.splashkit/last-run.json';
 
 // ---------- input ----------
 
-export function parseColor(value: string, flag: string): t.Rgb {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
-  if (!m?.[1]) {
+/**
+ * Hex (#RGB, #RGBA, #RRGGBB, #RRGGBBAA), rgb() or rgba(). Splashes are opaque, so alpha is
+ * dropped, with a warning when it isn't fully opaque.
+ */
+export function parseColor(
+  value: string,
+  flag: string,
+  warnings?: Warning[]
+): t.Rgb {
+  const v = value.trim();
+  const hex = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(v)?.[1];
+  const fn =
+    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+%?)\s*)?\)$/i.exec(
+      v
+    );
+  let rgb: number[] | undefined;
+  let alpha = 1;
+  if (hex) {
+    const full =
+      hex.length <= 4
+        ? hex
+            .split('')
+            .map((ch) => ch + ch)
+            .join('')
+        : hex;
+    rgb = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+    if (full.length === 8) alpha = parseInt(full.slice(6), 16) / 255;
+  } else if (fn) {
+    rgb = fn.slice(1, 4).map(Number);
+    const a = fn[4];
+    if (a) alpha = a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
+  }
+  if (!rgb || rgb.some((n) => n > 255) || !(alpha >= 0 && alpha <= 1)) {
     throw new SplashkitError(
       'INVALID_COLOR',
-      `${flag} "${value}" is not a hex colour.`,
-      'Use #RGB or #RRGGBB, for example --background "#101010".'
+      `${flag} "${value}" is not a colour.`,
+      'Use hex (#RRGGBB) or rgb(r, g, b), for example --background "#101010".'
     );
   }
-  const h =
-    m[1].length === 3
-      ? m[1]
-          .split('')
-          .map((ch) => ch + ch)
-          .join('')
-      : m[1];
-  return {
-    r: parseInt(h.slice(0, 2), 16),
-    g: parseInt(h.slice(2, 4), 16),
-    b: parseInt(h.slice(4, 6), 16),
-  };
+  if (alpha < 1) {
+    warnings?.push({
+      code: 'COLOR_ALPHA_IGNORED',
+      message: `${flag} "${value}" has transparency; splash backgrounds are always opaque, so it is used as fully opaque.`,
+    });
+  }
+  const [r, g, b] = rgb as [number, number, number];
+  return { r, g, b };
 }
 
 export type Source = {
@@ -263,6 +302,33 @@ async function animation(
   return gifBackground
     ? img.flatten({ background: gifBackground }).gif({ loop: 1 }).toBuffer()
     : img.webp({ quality: 80, loop: 1 }).toBuffer();
+}
+
+/** Mean colour of the image's outer ring (16×16 grid), to compare with the background. */
+async function edgeColour(src: Source): Promise<t.Rgb> {
+  const n = 16;
+  const px = await sharp(src.bytes)
+    .resize(n, n, { fit: 'fill' })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  const sum = { r: 0, g: 0, b: 0 };
+  let count = 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (x > 0 && y > 0 && x < n - 1 && y < n - 1) continue;
+      const i = (y * n + x) * 3;
+      sum.r += px[i]!;
+      sum.g += px[i + 1]!;
+      sum.b += px[i + 2]!;
+      count++;
+    }
+  }
+  return {
+    r: Math.round(sum.r / count),
+    g: Math.round(sum.g / count),
+    b: Math.round(sum.b / count),
+  };
 }
 
 function checkAnimationSize(file: Buffer | null, platform: string) {
@@ -452,9 +518,36 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
   if (full && animated) {
     throw new SplashkitError(
       'ANIMATION_FULL_MODE',
-      'Animated splashes work in logo mode only for now.',
-      'Drop --mode full, or use a still image for the full-screen splash.'
+      'A full-screen animation takes a video, not a GIF or WebP (too large and slow at full screen).',
+      'Pass the first frame as the image and the animation as --video intro.mp4, or drop --mode full for an animated logo.'
     );
+  }
+  if ((opts.video || opts.darkVideo) && !full) {
+    throw new SplashkitError(
+      'VIDEO_NEEDS_FULL_MODE',
+      'A splash video plays full screen, so it needs --mode full.',
+      'Add --mode full ("mode": "full" in splashkit.config.json), with the video\'s first frame as the image.'
+    );
+  }
+  if (opts.darkVideo && !opts.video) {
+    throw new SplashkitError(
+      'DARK_VIDEO_WITHOUT_VIDEO',
+      '--dark-video needs --video for light mode too.',
+      'Pass both, or neither.'
+    );
+  }
+  const video = opts.video
+    ? readVideo(opts.video, 'video', warnings)
+    : undefined;
+  const darkVideo = opts.darkVideo
+    ? readVideo(opts.darkVideo, 'dark video', warnings)
+    : undefined;
+  if (video && opts.darkLogo && !darkVideo) {
+    warnings.push({
+      code: 'VIDEO_NO_DARK',
+      message:
+        'Dark mode has its own image but no --dark-video, so the light video plays over it in dark mode.',
+    });
   }
   // ponytail: dominant colour of the light image only; pass --dark-background for dark mode.
   const stats = full && !opts.background && (await sharp(logo.bytes).stats());
@@ -468,11 +561,35 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     );
   }
   const background = opts.background
-    ? parseColor(opts.background, '--background')
+    ? parseColor(opts.background, '--background', warnings)
     : (stats as sharp.Stats).dominant;
   const darkBackground = opts.darkBackground
-    ? parseColor(opts.darkBackground, '--dark-background')
+    ? parseColor(opts.darkBackground, '--dark-background', warnings)
     : undefined;
+
+  for (const [v, src, bg, label] of [
+    [video, logo, background, 'video'],
+    [darkVideo, darkLogo ?? logo, darkBackground ?? background, 'dark video'],
+  ] as const) {
+    if (!v) continue;
+    if (Math.abs(v.width / v.height - src.width / src.height) > 0.01) {
+      warnings.push({
+        code: 'VIDEO_IMAGE_MISMATCH',
+        message: `The ${label} is ${v.width}×${v.height} but its image is ${src.width}×${src.height}; use the video's first frame as the image, or the splash jumps when the video starts.`,
+      });
+    }
+    const edge = await edgeColour(src);
+    if (
+      Math.max(
+        ...(['r', 'g', 'b'] as const).map((k) => Math.abs(edge[k] - bg[k]))
+      ) > 24
+    ) {
+      warnings.push({
+        code: 'VIDEO_EDGE_MISMATCH',
+        message: `The ${label}'s edges don't match the background colour; tablets and unfolded foldables show the background around the video, so give the video a plain background in the same colour.`,
+      });
+    }
+  }
 
   if (!full && (!Number.isInteger(opts.logoWidth) || opts.logoWidth < 1)) {
     throw new SplashkitError(
@@ -515,7 +632,14 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     [logo, full ? 'image' : 'logo'],
     [darkLogo, '--dark-logo'],
   ] as const) {
-    if (full && src && !src.isSvg && Math.max(src.width, src.height) < 2000) {
+    // With a video the image is its first frame, as large as the video (≤ 1920 px) on purpose.
+    if (
+      full &&
+      !video &&
+      src &&
+      !src.isSvg &&
+      Math.max(src.width, src.height) < 2000
+    ) {
       warnings.push({
         code: 'IMAGE_LOW_RESOLUTION',
         message: `${flag} is ${src.width}×${src.height} px; at least 2000 px on the long side (or an SVG) keeps it sharp on large phones and tablets.`,
@@ -619,6 +743,15 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
       path.join(res, 'drawable-night-nodpi', 'splashkit_image.png'),
       darkLogo && full ? await render(darkLogo, w, h) : null
     );
+    // Video: the overlay plays it over the image; MediaPlayer reads content, not the extension.
+    files.set(
+      path.join(res, 'raw', 'splashkit_video.mp4'),
+      video?.bytes ?? null
+    );
+    files.set(
+      path.join(res, 'raw-night', 'splashkit_video.mp4'),
+      darkVideo?.bytes ?? null
+    );
     if (full) {
       warnings.push({
         code: 'ANDROID_TWO_STAGE',
@@ -713,6 +846,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     // reinstall show the new one.
     const hash = createHash('sha256');
     for (const [, png] of pngs) hash.update(png);
+    if (video) hash.update('fit'); // layout change: a new name makes iOS drop the cached launch screen
     const imageName = `Splashkit${full ? 'Image' : 'Logo'}-${hash.digest('hex').slice(0, 8)}`;
     const imageset = path.join(assets, `${imageName}.imageset`);
 
@@ -749,6 +883,29 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
         on ? Buffer.from(t.iosDataset()) : null
       );
     }
+    for (const [name, v] of [
+      ['SplashkitVideo', video],
+      ['SplashkitVideoDark', darkVideo],
+    ] as const) {
+      const set = path.join(assets, `${name}.dataset`);
+      for (const ext of ['mp4', 'mov']) {
+        files.set(
+          path.join(set, `video.${ext}`),
+          v?.ext === ext ? v.bytes : null
+        );
+      }
+      files.set(
+        path.join(set, 'Contents.json'),
+        v
+          ? Buffer.from(
+              t.iosDataset(
+                `video.${v.ext}`,
+                v.ext === 'mov' ? 'com.apple.quicktime-movie' : 'public.mpeg-4'
+              )
+            )
+          : null
+      );
+    }
     files.set(
       path.join(assets, 'SplashkitBackground.colorset', 'Contents.json'),
       Buffer.from(t.iosColorset(background, darkBackground))
@@ -756,7 +913,14 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     files.set(
       path.join(iosDir, iosApp!.storyboard),
       Buffer.from(
-        t.iosStoryboard({ imageName, width: w, height: h, background, full })
+        t.iosStoryboard({
+          imageName,
+          width: w,
+          height: h,
+          background,
+          full,
+          fitZoom: video ? FIT_ZOOM : undefined,
+        })
       )
     );
   }
@@ -782,7 +946,17 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     root,
     changes,
     warnings,
-    inputs: { full, logo, darkLogo, background, darkBackground, w, h },
+    inputs: {
+      full,
+      logo,
+      darkLogo,
+      background,
+      darkBackground,
+      w,
+      h,
+      video,
+      darkVideo,
+    },
   };
 }
 

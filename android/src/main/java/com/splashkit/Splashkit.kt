@@ -3,15 +3,19 @@ package com.splashkit
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.graphics.Movie
+import android.graphics.SurfaceTexture
 import android.graphics.drawable.Animatable2
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
+import android.media.MediaPlayer
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -20,6 +24,8 @@ import android.os.Looper
 import android.os.Message
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -40,6 +46,9 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
  * show(): the system splash can't come back, so the same overlay goes on top of the window.
  * Animated logo (app has raw splashkit_animation): the system splash shows frame 0, the overlay plays
  * the animation once and holds the last frame; hide() waits for it to finish.
+ * Full-screen video (full mode, app has raw splashkit_video): the overlay shows the image (the video's
+ * first frame), plays the video over it once from its first decoded frame, holds the last frame; hide()
+ * waits. Image and video fill phones and fit wider screens on the background colour ([FIT_ZOOM]).
  */
 object Splashkit {
   private const val FADE_MS = 220L
@@ -58,6 +67,9 @@ object Splashkit {
 
   // An animation is running; hide() waits for its end. Every waiting hide() call's callback runs then.
   private const val ANIMATION_TIMEOUT_MS = 3000L // limit is 2 s; ends the wait if the player never reports
+  // Emulator: first frame 0.8 s after attach, 1.4 s on the first launch after install. Later = still image.
+  private const val VIDEO_START_TIMEOUT_MS = 2000L
+  private const val FIT_ZOOM = 1.25f // same as the CLI's FIT_ZOOM and the iOS storyboard
   private var playing = false
   private val waiting = mutableListOf<() -> Unit>()
   private var waitingFade = false
@@ -137,16 +149,25 @@ object Splashkit {
     val icon = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, ICON_DP, res.displayMetrics).toInt()
     // Same layout as core-splashscreen's own view: full window, ignores insets, icon centred.
     // Gravity keeps the logo centred when a foldable unfolds while the overlay is up.
+    val videoRaw = if (image != 0) res.getIdentifier("splashkit_video", "raw", pkg) else 0
     val img = ImageView(activity).apply {
-      if (image != 0) scaleType = ImageView.ScaleType.CENTER_CROP // same as iOS aspect fill
+      scaleType = when {
+        videoRaw != 0 -> ImageView.ScaleType.FIT_XY // FitFrame gives it the image's own shape
+        image != 0 -> ImageView.ScaleType.CENTER_CROP // same as iOS aspect fill
+        else -> scaleType
+      }
     }
-    val anim = if (image == 0) animation(activity) else null
+    val anim = when {
+      videoRaw != 0 -> FitFrame(activity, img).also { video(activity, it, videoRaw) }
+      image == 0 -> animation(activity)
+      else -> null
+    }
     val view = object : FrameLayout(activity) {
       fun paint() {
         setBackgroundColor(context.getColor(color))
         // ponytail: a dark mode switch mid-animation keeps the playing (light) frames for the
         // remaining second or two; reload here if that ever shows.
-        if (anim == null) img.setImageResource(if (image != 0) image else logo)
+        if (anim == null || videoRaw != 0) img.setImageResource(if (image != 0) image else logo)
       }
 
       // uiMode is in React Native's configChanges, so a dark mode switch keeps the activity:
@@ -216,13 +237,118 @@ object Splashkit {
     return view
   }
 
-  /** False when the user turned animations off in the system settings ("Remove animations"). */
-  private fun animatorsEnabled(activity: Activity): Boolean =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+  /** False when the user turned animations off ("Remove animations") or Battery Saver is on. */
+  private fun animatorsEnabled(activity: Activity): Boolean {
+    val power = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+    if (power.isPowerSaveMode) return false
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       ValueAnimator.areAnimatorsEnabled()
     } else {
       Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
     }
+  }
+
+  /**
+   * Plays the video once over the image in [frame]: a TextureView (fades with the overlay, unlike a
+   * SurfaceView before API 34) stays invisible until its first frame is drawn, so the image covers the
+   * decoder start. Silent and without audio focus, so the user's music keeps playing. Skipped (image
+   * stays) with animations off, Battery Saver or a low-RAM device; given up if no frame comes in time.
+   */
+  private fun video(activity: Activity, frame: FitFrame, raw: Int) {
+    if (!animatorsEnabled(activity)) return
+    if ((activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice) return
+    val id = ++animationId
+    val handler = Handler(Looper.getMainLooper())
+    val later = { ms: Long, block: () -> Unit ->
+      handler.sendMessageDelayed(Message.obtain(handler) { block() }.apply { isAsynchronous = true }, ms)
+      Unit
+    }
+    val player = MediaPlayer()
+    val texture = TextureView(activity).apply { alpha = 0f }
+    var surface: Surface? = null
+    var prepared = false
+    var shown = false
+    var released = false
+    val release = {
+      if (!released) {
+        released = true
+        player.release()
+        surface?.release()
+      }
+    }
+    val giveUp = {
+      if (id == animationId && !shown) {
+        frame.removeView(texture)
+        release() // also when the texture never got a surface (window never drew)
+        animationEnded(id)
+      }
+    }
+    try {
+      activity.resources.openRawResourceFd(raw).use { player.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+    } catch (e: Exception) {
+      Log.w("Splashkit", "Splash video could not be opened", e)
+      player.release()
+      return
+    }
+    player.setVolume(0f, 0f)
+    val start = { if (prepared && surface != null && !released && id == animationId) player.start() }
+    player.setOnPreparedListener { prepared = true; start() }
+    player.setOnCompletionListener { animationEnded(id) } // the last frame stays on the texture
+    player.setOnErrorListener { _, what, extra ->
+      Log.w("Splashkit", "Splash video failed ($what, $extra)")
+      giveUp()
+      true
+    }
+    texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+      override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+        surface = Surface(st).also { player.setSurface(it) }
+        start()
+      }
+
+      override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) = Unit
+
+      override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+        if (shown) return
+        shown = true
+        texture.alpha = 1f
+        later(ANIMATION_TIMEOUT_MS) { animationEnded(id) } // from the first frame, like the logo
+      }
+
+      override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+        release()
+        return true
+      }
+    }
+    frame.addView(texture)
+    player.prepareAsync()
+    later(VIDEO_START_TIMEOUT_MS, giveUp)
+    playing = true
+  }
+
+  /**
+   * Lays its children out in the image's shape, centred: as small as covers the screen, but at most
+   * [FIT_ZOOM] × the size that fits. Phones fill; wider screens show the background around it.
+   */
+  @SuppressLint("ViewConstructor")
+  private class FitFrame(context: Context, private val img: ImageView) : FrameLayout(context) {
+    init {
+      addView(img)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+      val d = img.drawable ?: return super.onLayout(changed, l, t, r, b)
+      val (W, H) = (r - l).toFloat() to (b - t).toFloat()
+      val (iw, ih) = d.intrinsicWidth.toFloat() to d.intrinsicHeight.toFloat()
+      val s = minOf(maxOf(W / iw, H / ih), FIT_ZOOM * minOf(W / iw, H / ih))
+      val (w, h) = (iw * s).toInt() to (ih * s).toInt()
+      val (x, y) = ((W - w) / 2).toInt() to ((H - h) / 2).toInt()
+      for (i in 0 until childCount) {
+        val child = getChildAt(i)
+        child.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+        child.layout(x, y, x + w, y + h)
+      }
+    }
+  }
 
   // ponytail: show() during a hide() that waits for the animation is a no-op (the overlay is still up),
   // so the pending hide then removes it; queue the show if that case ever matters.
