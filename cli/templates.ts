@@ -28,12 +28,14 @@ export function androidValues(opts: {
     : '@drawable/splashkit_logo';
   return `<?xml version="1.0" encoding="utf-8"?>
 <!-- ${GENERATED_NOTE} -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <color name="splashkit_background">${hex(opts.background)}</color>
     <style name="Theme.Splashkit" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splashkit_background</item>
         <item name="windowSplashScreenAnimatedIcon">${icon}</item>
         <item name="postSplashScreenTheme">${opts.postSplashTheme}</item>
+        <!-- Android 13+ shows only the colour when another app opens this one, unless asked for the icon. -->
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
     </style>
 </resources>
 `;
