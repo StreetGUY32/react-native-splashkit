@@ -21,6 +21,7 @@ import {
   readImage,
   SplashkitError,
 } from './core';
+import { readVideo } from './mp4';
 import { preview } from './preview';
 
 // ESM-only package; the CLI is CommonJS.
@@ -78,19 +79,34 @@ function colourError(value: string | undefined): string | undefined {
 
 async function promptConfig(p: Clack, root: string): Promise<Config> {
   const ask = <T>(value: T) => answer(p, value);
-  // Asks for an image path until it points at a readable PNG, JPEG or SVG.
+  const pick = async (message: string) =>
+    ask(
+      await p.path({
+        message,
+        root,
+        validate: (v) =>
+          v && fs.existsSync(v) && fs.statSync(v).isFile()
+            ? undefined
+            : 'Pick a file.',
+      })
+    );
+  // Asks for a video until it passes the checks; a failure shows the ffmpeg fix.
+  const video = async (message: string): Promise<string> => {
+    for (;;) {
+      const abs = await pick(message);
+      try {
+        readVideo(abs, path.basename(abs), []);
+        return path.relative(root, abs);
+      } catch (e) {
+        const err = e as SplashkitError;
+        p.log.error(err.hint ? `${err.message}\n${err.hint}` : err.message);
+      }
+    }
+  };
+  // Asks for an image path until it points at a readable image.
   const image = async (message: string): Promise<string> => {
     for (;;) {
-      const abs = ask(
-        await p.path({
-          message,
-          root,
-          validate: (v) =>
-            v && fs.existsSync(v) && fs.statSync(v).isFile()
-              ? undefined
-              : 'Pick a file.',
-        })
-      );
+      const abs = await pick(message);
       try {
         await readImage(abs, path.basename(abs));
         return path.relative(root, abs);
@@ -121,9 +137,22 @@ async function promptConfig(p: Clack, root: string): Promise<Config> {
   const config: Config = {
     mode,
     image: await image(
-      full ? 'Pick the full-screen image' : 'Pick the logo (PNG or SVG)'
+      full
+        ? 'Pick the full-screen image (with a video: its first frame)'
+        : 'Pick the logo (PNG or SVG; GIF or WebP to animate it)'
     ),
   };
+  if (
+    full &&
+    ask(
+      await p.confirm({
+        message: 'Play a video over it? (MP4, H.264, up to 2 s)',
+        initialValue: false,
+      })
+    )
+  ) {
+    config.video = await video('Pick the video');
+  }
   const background = ask(
     await p.text({
       message: 'Background colour',
@@ -143,6 +172,17 @@ async function promptConfig(p: Clack, root: string): Promise<Config> {
     config.darkImage = await image(
       `Pick the dark mode ${full ? 'image' : 'logo'}`
     );
+    if (
+      config.video &&
+      ask(
+        await p.confirm({
+          message: 'A different video in dark mode?',
+          initialValue: true,
+        })
+      )
+    ) {
+      config.darkVideo = await video('Pick the dark mode video');
+    }
     config.darkBackground = ask(
       await p.text({
         message: 'Dark mode background colour',

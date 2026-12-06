@@ -112,6 +112,7 @@ A maintainer will review it, usually within a few days. Expect questions on anyt
 4. Foldable and tablet: create AVDs from the API 35 image (`avdmanager create avd -n Pixel_Fold -d pixel_fold ...`, same with `pixel_tablet`), then run `run.sh foldable` or `run.sh largescreen`. Logo centre offsets should be within 2 px. A short `BLACK` during fold/unfold is the system switching displays (the home screen does the same).
 
 5. Animated logo: from `example/`, run `node ../lib/cli/index.js generate assets/logo-animated.gif --background "#101010" --dark-background "#000000"` (a pulse; `logo-rotating.gif` spins flat, `logo-flip.gif` flips in 3D), rebuild and install, then `run.sh animation`: the logo must move during the splash and the splash must end on the app. Regenerate with `assets/logo.svg` afterwards (the example ships the still logo).
+6. Full-screen video: from `example/`, run `node ../lib/cli/index.js generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"`, rebuild and install, then `run.sh cold` on a phone, `run.sh foldable` and `run.sh largescreen`: the image shows, the video plays over it with no black or empty frame, and it ends on the app. On the foldable and tablet the video sits on the background colour. Regenerate with `assets/logo.svg` afterwards.
 
 Not covered yet: OTA reload, Expo Router, split screen, iOS.
 

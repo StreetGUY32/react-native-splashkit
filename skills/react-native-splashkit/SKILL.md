@@ -1,6 +1,6 @@
 ---
 name: react-native-splashkit
-description: Sets up, changes and checks native splash screens in React Native and Expo apps with react-native-splashkit. Use when adding or replacing a splash screen or launch screen, changing its logo, colours, dark mode or full-screen image, migrating from expo-splash-screen, react-native-bootsplash or react-native-splash-screen, hiding the splash after the first screen renders, or fixing a splash that is stale, blurry, cropped or never goes away.
+description: Sets up, changes and checks native splash screens in React Native and Expo apps with react-native-splashkit. Use when adding or replacing a splash screen or launch screen, changing its logo, colours, dark mode, full-screen image, animated logo or splash video, migrating from expo-splash-screen, react-native-bootsplash or react-native-splash-screen, hiding the splash after the first screen renders, or fixing a splash that is stale, blurry, cropped or never goes away.
 license: MIT
 compatibility: React Native 0.88+ (New Architecture), Expo SDK 58+ with prebuild or EAS Build, Node.js 22+.
 ---
@@ -30,7 +30,7 @@ Create `splashkit.config.json` in the project root (don't run `init`: it is inte
 { "image": "assets/logo.svg", "background": "#ffffff", "darkBackground": "#101010" }
 ```
 
-Keys: `image` (required; PNG, JPEG or SVG), `mode` (`logo` default, or `full`), `background` (required in logo mode), `darkBackground`, `darkImage`, `logoWidth` (dp, default 100), `platforms` (`["ios", "android"]`).
+Keys: `image` (required; PNG, JPEG or SVG; a GIF/WebP logo animates), `mode` (`logo` default, or `full`), `background` (required in logo mode; hex or `rgb()`), `darkBackground`, `darkImage`, `logoWidth` (dp, default 100), `platforms` (`["ios", "android"]`), `video` and `darkVideo` (full mode only: H.264 MP4/MOV, up to 2 s, 1080×1920, 30 fps; `image` is its first frame).
 
 ```sh
 npx react-native-splashkit preview --json          # PNGs in .splashkit/preview/; open phone-light.png to check
@@ -95,6 +95,7 @@ Exit code 0: fine. Exit code 4: read `checks[]` and apply each failed check's `f
 - Android 12+ masks the icon to a 192 dp circle. If generate fails with `LOGO_TOO_LARGE_FOR_ANDROID`, set `logoWidth` to the value in the hint.
 - `SVG_NOT_VECTOR` warning: Android got PNGs because the SVG uses gradients, text, masks or similar, or is so detailed (over 100 KB as a vector drawable) that PNGs load faster. That is fine; simplify the SVG only if the user wants a vector.
 - Full mode (`"mode": "full"`): Android shows the background colour first, then the image. Expect the `ANDROID_TWO_STAGE` warning.
+- Video errors (`VIDEO_*`) carry a one-line ffmpeg fix in the hint: run it if ffmpeg is installed, or show it to the user. Never re-encode a video the user didn't ask to change.
 - iOS caches launch screens: delete the app and reinstall to see a new splash.
 - Not available in Expo Go; use a development or release build.
 - `undo` reverts only the last `generate`. Prefer committing before generating.

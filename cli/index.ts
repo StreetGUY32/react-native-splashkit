@@ -27,6 +27,8 @@ Usage:
   npx react-native-splashkit generate <logo.gif|logo.webp> [options]
                                                   Animated logo (up to 2 s, plays once)
   npx react-native-splashkit generate <image.png|jpg|svg> --mode full [options]
+  npx react-native-splashkit generate <first-frame.png> --mode full --video <intro.mp4>
+                                                  Full-screen video (H.264, up to 2 s, plays once)
   npx react-native-splashkit preview [<image>] [options]
                                                   Render the splash to PNGs, no build
   npx react-native-splashkit doctor [--json]       Check the setup is complete and current (for CI)
@@ -36,10 +38,14 @@ Generate options (override ${CONFIG_FILE}):
   --mode <logo|full>        logo (default): logo centred on a colour.
                             full: image fills the screen (cropped to fit; Android
                             shows the background colour first, then the image)
-  --background <hex>        Background colour, e.g. "#101010" (required in logo
-                            mode; full mode defaults to the image's main colour)
-  --dark-background <hex>   Background in dark mode
+  --background <colour>     Background colour: hex "#101010" or "rgb(16,16,16)"
+                            (required in logo mode; full mode defaults to the
+                            image's main colour)
+  --dark-background <colour> Background in dark mode
   --dark-logo <file>        Logo (or full image) to use in dark mode
+  --video <file>            Full mode: MP4/MOV played once over the image (its
+                            first frame); H.264, up to 2 s, 1080×1920, 30 fps
+  --dark-video <file>       Video to play in dark mode
   --logo-width <n>          Logo width in dp/pt (default ${DEFAULT_LOGO_WIDTH})
   --platforms <list>        ios,android (default: whichever folders exist)
   --project-root <dir>      React Native project root (default: current folder)
@@ -50,6 +56,7 @@ Examples:
   npx react-native-splashkit generate assets/logo.svg --background "#ffffff" --dark-background "#000000"
   npx react-native-splashkit generate logo.png --background "#101010" --dry-run --json
   npx react-native-splashkit generate splash.jpg --mode full
+  npx react-native-splashkit generate first-frame.png --mode full --video intro.mp4
   npx react-native-splashkit preview --json
 
 Preview takes the same image, options and ${CONFIG_FILE} as generate, changes no
@@ -126,6 +133,8 @@ async function main(argv: string[]): Promise<number> {
       'background': { type: 'string' },
       'dark-background': { type: 'string' },
       'dark-logo': { type: 'string' },
+      'video': { type: 'string' },
+      'dark-video': { type: 'string' },
       'logo-width': { type: 'string' },
       'platforms': { type: 'string' },
       'project-root': { type: 'string' },
@@ -209,6 +218,10 @@ async function main(argv: string[]): Promise<number> {
       ? Number(values['logo-width'])
       : (base?.logoWidth ?? DEFAULT_LOGO_WIDTH),
     platforms: platforms ?? base?.platforms,
+    video: values.video ? path.resolve(values.video) : base?.video,
+    darkVideo: values['dark-video']
+      ? path.resolve(values['dark-video'])
+      : base?.darkVideo,
   });
   if (command === 'preview') {
     if (values['dry-run']) {

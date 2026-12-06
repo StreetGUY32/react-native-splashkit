@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { render, type Inputs, type Source } from './core';
+import { FIT_ZOOM, render, type Inputs, type Source } from './core';
 import type { Rgb } from './templates';
 
 const PREVIEW_DIR = '.splashkit/preview';
@@ -30,20 +30,38 @@ async function centreCrop(img: Buffer, W: number, H: number) {
     .toBuffer();
 }
 
-/** One screen from the rendered image: logo centred at its dp size, or full image cropped to fill. */
+/**
+ * One screen from the rendered image: logo centred at its dp size, or full image cropped to fill.
+ * With a video, full mode fills phones and fits wider screens, as the runtime does (FIT_ZOOM).
+ */
 async function screen(
   full: boolean,
   image: Buffer,
   background: Rgb,
-  [wDp, hDp]: readonly [number, number]
+  [wDp, hDp]: readonly [number, number],
+  fitZoom?: number
 ): Promise<Buffer> {
   const [W, H] = [wDp * SCALE, hDp * SCALE];
-  const top = full
-    ? await sharp(image)
-        .resize(W, H, { fit: 'cover', position: 'centre' })
-        .png()
-        .toBuffer()
-    : await centreCrop(image, W, H);
+  let top: Buffer;
+  if (full && fitZoom) {
+    const { width = 1, height = 1 } = await sharp(image).metadata();
+    const s = Math.min(
+      Math.max(W / width, H / height),
+      fitZoom * Math.min(W / width, H / height)
+    );
+    const sized = await sharp(image)
+      .resize(Math.round(width * s), Math.round(height * s))
+      .png()
+      .toBuffer();
+    top = await centreCrop(sized, W, H);
+  } else {
+    top = full
+      ? await sharp(image)
+          .resize(W, H, { fit: 'cover', position: 'centre' })
+          .png()
+          .toBuffer()
+      : await centreCrop(image, W, H);
+  }
   return sharp({
     create: { width: W, height: H, channels: 3, background },
   })
@@ -78,7 +96,13 @@ export async function preview(root: string, inputs: Inputs): Promise<string[]> {
     for (const [device, size] of Object.entries(DEVICES)) {
       out.set(
         path.join(PREVIEW_DIR, `${device}-${theme}.png`),
-        await screen(inputs.full, image, background, size)
+        await screen(
+          inputs.full,
+          image,
+          background,
+          size,
+          inputs.video ? FIT_ZOOM : undefined
+        )
       );
     }
   }

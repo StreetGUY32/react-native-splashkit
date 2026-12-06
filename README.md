@@ -57,7 +57,7 @@ Both run the same generator and produce the same files.
    npm install react-native-splashkit
    ```
 
-2. Run the guided setup from your project root. It asks for your image and colours, saves them to `splashkit.config.json`, renders a preview, and asks before writing any native file:
+2. Run the guided setup from your project root. It asks for your image and colours (and, for a full-screen splash, an optional video), saves them to `splashkit.config.json`, renders a preview, and asks before writing any native file:
 
    ```sh
    npx react-native-splashkit init
@@ -236,10 +236,43 @@ The system splash shows the first frame, then the animation plays once as soon a
 
 - Up to 2 s and 60 frames, and 1 MB once splashkit has converted it to an animated WebP.
 - Android 9+ and iOS play the WebP. Android 7–8.1 play a GIF copy that splashkit adds only when your `minSdkVersion` is below 28.
-- When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" on Android), the first frame shows instead and `hide()` doesn't wait.
+- When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" or Battery Saver on Android), the first frame shows instead and `hide()` doesn't wait.
 - `--dark-logo` can be animated too; a still logo on the other side is shown as is.
-- Video files aren't supported yet: convert a short clip to GIF first.
+- For a full-screen animation, use a video (next section): a full-screen GIF would be several MB and slow to decode.
 - Tested on Android emulators (Android 7–8.1 path included). iOS playback is written but not yet checked on a device; if iOS can't play the file, the first frame shows.
+
+**Full-screen video:** in full mode, add `--video` with a short MP4 and pass its first frame as the image:
+
+```sh
+npx react-native-splashkit generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"
+```
+
+```json
+{
+  "mode": "full",
+  "image": "assets/intro-first-frame.png",
+  "video": "assets/intro.mp4",
+  "background": "#101010"
+}
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-video.gif" width="640" alt="The same 2-second splashkit intro recorded on an Android phone emulator and a landscape tablet emulator: the logo spins in with rings rippling out and the splashkit wordmark fades in. The phone is filled edge to edge; on the tablet the video sits on the matching dark background">
+</p>
+
+The launch screen shows the image, then the video plays once over it as soon as the app starts and stays on its last frame. `hide()` waits for the end, like the animated logo. The video is always silent and never pauses music the user is playing.
+
+- **The file is copied as-is**, no conversion and no ffmpeg needed. It must be H.264 (8-bit), up to 2 s, 1080×1920 (1920 px on the long side) and 30 fps. MP4 and MOV both work. Most editor exports (After Effects, Premiere, DaVinci, CapCut) pass; iPhone camera clips and screen recordings are usually HEVC, 60 fps or too large. When a file doesn't pass, the error includes a one-line ffmpeg command that fixes it, for example:
+
+  ```sh
+  ffmpeg -i intro.mov -vf fps=30 -c:v libx264 -crf 18 -pix_fmt yuv420p -an splash.mp4
+  ```
+
+- **Every screen shape from one video:** it fills phones (at most 20% is cropped). Tablets, unfolded foldables and landscape show the whole video (minus at most 20% per side) on the background colour. Give the video a plain background in the same colour as `background` and it looks full-screen everywhere; splashkit warns when the image's edges don't match. Keep text and logos in the middle.
+- **About 1 MB is plenty** for 2 s at 1080×1920; splashkit warns above 2 MB. The video is added to the app as is.
+- **The image stays instead** when animations are off (Reduce Motion, Low Power Mode or video autoplay off on iPhone; "Remove animations" or Battery Saver on Android), on low-memory Android devices, or if the video can't start within 2 s.
+- **Dark mode:** `--dark-video` (`darkVideo`) plays in dark mode, with `--dark-logo` as its first frame.
+- Tested on Android emulators. iOS playback is written but not yet checked on a device; if it can't play, the image shows.
 
 **Dark mode:** add `--dark-background`, and `--dark-logo` if the logo itself changes:
 
@@ -302,6 +335,8 @@ With `--json` or `--dry-run`, `init` doesn't ask anything and behaves like `gene
 npx react-native-splashkit generate                          # from splashkit.config.json
 npx react-native-splashkit generate assets/logo.svg --background "#101010"
 npx react-native-splashkit generate assets/logo.png --background "#101010" --dry-run --json
+npx react-native-splashkit generate assets/logo.gif --background "#101010"                     # animated logo
+npx react-native-splashkit generate assets/first-frame.png --mode full --video assets/intro.mp4 # full-screen video
 ```
 
 ### preview
@@ -342,12 +377,14 @@ The same options work as `splashkit.config.json` keys, Expo plugin options and C
 
 | Config key / plugin option | CLI flag | Default | Description |
 |---|---|---|---|
-| `image` | `<image>` (argument) | Required | Logo, or the full-screen image in full mode. PNG, JPEG or SVG. |
+| `image` | `<image>` (argument) | Required | Logo, or the full-screen image in full mode. PNG, JPEG or SVG; a GIF or animated WebP logo [animates](#logo-full-screen-and-dark-mode). With a video, its first frame. |
 | `mode` | `--mode` | `logo` | `logo`: logo centred on a colour. `full`: image fills the screen. |
-| `background` | `--background` | Required in logo mode; in full mode, the image's main colour if it has no transparent pixels | Background colour, `#RGB` or `#RRGGBB`. |
+| `background` | `--background` | Required in logo mode; in full mode, the image's main colour if it has no transparent pixels | Background colour: hex (`#RGB`, `#RRGGBB`) or `rgb(r, g, b)`. Splashes are opaque, so alpha (`#RRGGBBAA`, `rgba()`) is ignored with a warning. |
 | `darkBackground` | `--dark-background` | Same as `background` | Background colour in dark mode. |
 | `darkImage` | `--dark-logo` | Same as `image` | Logo (or full-screen image) in dark mode. |
 | `logoWidth` | `--logo-width` | `100` | Logo width in dp/pt (logo mode). |
+| `video` | `--video` | None | Full mode: MP4/MOV played once over the image. H.264, up to 2 s, 1080×1920, 30 fps. |
+| `darkVideo` | `--dark-video` | Same as `video` | Video in dark mode (needs `video`). |
 | `platforms` | `--platforms` | Whichever of `ios/` and `android/` exist | `ios` and/or `android`. In the config: `["ios", "android"]`; as a flag: `ios,android`. |
 
 Example `splashkit.config.json`:

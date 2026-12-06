@@ -1,4 +1,5 @@
 #import "Splashkit.h"
+#import <AVFoundation/AVFoundation.h>
 #import <ImageIO/ImageIO.h>
 #import <UIKit/UIKit.h>
 
@@ -15,6 +16,7 @@ static NSMutableArray<RCTPromiseResolveBlock> *waiting;
 static BOOL waitingFade;
 static NSUInteger animationId; // a replaced overlay's animation may still call back; ignore it
 static void hideOverlay(BOOL fade, RCTPromiseResolveBlock resolve);
+static const NSTimeInterval kVideoStartTimeout = 2; // no first frame by then: the still image stays
 
 static UIView *makeOverlay(void)
 {
@@ -107,6 +109,125 @@ static void animate(UIView *view)
   });
 }
 
+// Full-screen video: an AVPlayerLayer view inside the storyboard's image view, so it gets the same
+// frame (filling phones, fitting wider screens) and fades with the overlay. Hidden until its first frame
+// is ready, so the image (the video's first frame) covers the decoder start; the last frame stays.
+@interface SplashkitPlayerView : UIView
+@property(nonatomic, copy) void (^onReady)(void);
+@end
+
+@implementation SplashkitPlayerView
+
++ (Class)layerClass
+{
+  return AVPlayerLayer.class;
+}
+
+- (AVPlayerLayer *)playerLayer
+{
+  return (AVPlayerLayer *)self.layer;
+}
+
+- (void)observeValueForKeyPath:(NSString *)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary *)change
+                       context:(void *)context
+{
+  if (self.playerLayer.isReadyForDisplay && self.onReady != nil) {
+    void (^ready)(void) = self.onReady;
+    self.onReady = nil;
+    dispatch_async(dispatch_get_main_queue(), ready);
+  }
+}
+
+- (void)dealloc
+{
+  [self.playerLayer removeObserver:self forKeyPath:@"readyForDisplay"];
+  [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+@end
+
+// AVPlayer reads files, not asset catalog data: copy the video to Caches once per version.
+static NSURL *videoFile(NSDataAsset *asset)
+{
+  NSString *ext = [asset.typeIdentifier isEqualToString:@"com.apple.quicktime-movie"] ? @"mov" : @"mp4";
+  // ponytail: length + NSData hash (first bytes) names the version; a changed video of the same length
+  // and first bytes would reuse the old copy. Hash the whole file if that ever happens.
+  NSString *name = [NSString stringWithFormat:@"splashkit-%lu-%lx.%@", (unsigned long)asset.data.length,
+                                              (unsigned long)asset.data.hash, ext];
+  NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
+  NSURL *url = [caches URLByAppendingPathComponent:name];
+  if (![NSFileManager.defaultManager fileExistsAtPath:url.path] && ![asset.data writeToURL:url atomically:YES]) {
+    return nil;
+  }
+  return url;
+}
+
+// Skipped with Reduce Motion, Low Power Mode or video autoplay turned off: the still image stays.
+static void playVideo(UIView *view)
+{
+  if (UIAccessibilityIsReduceMotionEnabled() || NSProcessInfo.processInfo.isLowPowerModeEnabled ||
+      !UIAccessibilityIsVideoAutoplayEnabled()) {
+    return;
+  }
+  UIImageView *image = firstImageView(view);
+  BOOL dark = view.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+  NSDataAsset *asset = (dark ? [[NSDataAsset alloc] initWithName:@"SplashkitVideoDark"] : nil)
+      ?: [[NSDataAsset alloc] initWithName:@"SplashkitVideo"];
+  NSURL *url = asset != nil ? videoFile(asset) : nil;
+  if (image == nil || url == nil) {
+    return;
+  }
+  NSUInteger which = ++animationId;
+  playing = YES;
+  // Silent, and the audio session is left alone, so the user's music keeps playing.
+  AVPlayer *player = [AVPlayer playerWithURL:url];
+  player.muted = YES;
+  player.preventsDisplaySleepDuringVideoPlayback = NO;
+  SplashkitPlayerView *video = [[SplashkitPlayerView alloc] initWithFrame:image.bounds];
+  video.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  video.userInteractionEnabled = NO;
+  video.alpha = 0; // not hidden: a hidden layer may never report readyForDisplay
+  video.playerLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+  video.playerLayer.player = player;
+  __weak SplashkitPlayerView *weakVideo = video;
+  video.onReady = ^{
+    weakVideo.alpha = 1;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kAnimationTimeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      animationEnded(which);
+    });
+  };
+  [video.playerLayer addObserver:video forKeyPath:@"readyForDisplay" options:0 context:NULL];
+  void (^giveUp)(void) = ^{
+    if (weakVideo != nil && weakVideo.alpha == 0) {
+      [weakVideo.playerLayer.player pause];
+      [weakVideo removeFromSuperview];
+    }
+    animationEnded(which);
+  };
+  // ponytail: the two observer tokens are never removed (two small blocks per launch, the item stays quiet).
+  [NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemDidPlayToEndTimeNotification
+                                                  object:player.currentItem
+                                                   queue:NSOperationQueue.mainQueue
+                                              usingBlock:^(NSNotification *note) {
+                                                animationEnded(which); // paused on the last frame
+                                              }];
+  [NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification
+                                                  object:player.currentItem
+                                                   queue:NSOperationQueue.mainQueue
+                                              usingBlock:^(NSNotification *note) {
+                                                giveUp();
+                                              }];
+  [image addSubview:video];
+  [player play];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kVideoStartTimeout * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    if (which == animationId && weakVideo.alpha == 0) {
+      giveUp();
+    }
+  });
+}
+
 // ponytail: show() during a hide() that waits for the animation is a no-op (the overlay is still up), so
 // the pending hide then removes it; queue the show if that case ever matters.
 
@@ -118,7 +239,11 @@ static void attach(UIView *view, UIWindow *window)
   [window addSubview:view];
   overlay = view;
   visible = YES;
-  animate(view);
+  if ([[NSDataAsset alloc] initWithName:@"SplashkitVideo"] != nil) {
+    playVideo(view);
+  } else {
+    animate(view);
+  }
 }
 
 @implementation Splashkit
