@@ -64,12 +64,11 @@ describe('config', () => {
   });
 });
 
-describe('README options table', () => {
-  const readme = fs.readFileSync(
-    path.join(__dirname, '..', '..', 'README.md'),
+describe('options guide table', () => {
+  const table = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'guide', 'options.md'),
     'utf8'
   );
-  const table = readme.split('## Options')[1]!.split('\n## ')[0]!;
   const rows = [...table.matchAll(/^\| `(\w+)` \| `([^`]+)`/gm)];
 
   it('lists exactly the config keys', () => {

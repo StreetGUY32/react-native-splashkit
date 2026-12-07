@@ -1,0 +1,54 @@
+# Troubleshooting and migrating
+
+Common problems, and how to move from another splash library.
+
+## Troubleshooting
+
+Run `npx react-native-splashkit doctor` first: most setup problems show up there with a fix.
+
+### iOS still shows the old splash
+
+iOS caches launch screens per install. Delete the app from the device or simulator, then build and install it again.
+
+### Nothing changed after editing splashkit.config.json
+
+Run `npx react-native-splashkit generate`, then rebuild the app. A JavaScript reload doesn't update a native splash. In Expo, run `npx expo prebuild --clean`.
+
+### Prebuild stops: expo-splash-screen is installed
+
+Run `npm uninstall expo-splash-screen`, delete its entry from `expo.plugins`, and replace `SplashScreen.hideAsync()` with `hide()`.
+
+### The logo doesn't fit Android's splash circle
+
+Android 12+ masks the splash icon to a 192 dp circle. The error gives the largest `logoWidth` that fits your logo's shape; set it in the config or pass `--logo-width`.
+
+### The Android logo is blurry
+
+Use an SVG logo, which becomes a vector drawable. If the CLI warns `SVG_NOT_VECTOR`, the SVG uses a feature a vector drawable can't draw, or is too detailed to load fast: simplify it (for example, flatten gradients or reduce the path count), or use a PNG at least 4× the logo width.
+
+### The splash never goes away
+
+Call `hide()` once your first screen has rendered (see [Hide the splash](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md#hide-the-splash)). If the package isn't installed in the app, `doctor` says so.
+
+## Migrating from other libraries
+
+### From expo-splash-screen
+
+1. Run `npm uninstall expo-splash-screen` and remove `expo-splash-screen` from `expo.plugins`.
+2. Move its settings into the [plugin options](options.md): `backgroundColor` becomes `background`, `image` stays `image`, `imageWidth` becomes `logoWidth`, and the dark background becomes `darkBackground`.
+3. Replace `SplashScreen.hideAsync()` with `hide()`, and remove `SplashScreen.preventAutoHideAsync()`: the splash stays up until `hide()` anyway.
+4. Run `npx expo prebuild --clean`.
+
+### From react-native-bootsplash
+
+1. Remove `RNBootSplash.init(this, R.style.BootTheme)` from `MainActivity` and `RNBootSplash.initWithStoryboard(…)` from `AppDelegate` or `SceneDelegate`, then run `npm uninstall react-native-bootsplash`. Delete its generated assets (by default in `assets/bootsplash`) once you no longer need them.
+2. Run `npx react-native-splashkit init` with the same logo file.
+3. Replace `BootSplash.hide({ fade: true })` with `hide({ fade: true })`, and `BootSplash.isVisible()` with `isVisible()`.
+
+### From react-native-splash-screen
+
+1. Remove `SplashScreen.show(this)` from `MainActivity` and `[RNSplashScreen show]` from `AppDelegate`, then run `npm uninstall react-native-splash-screen`.
+2. Run `npx react-native-splashkit init`.
+3. Replace `SplashScreen.hide()` with `hide()`.
+
+Back to the [README](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md).
