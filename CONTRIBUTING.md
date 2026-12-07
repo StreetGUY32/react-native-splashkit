@@ -97,7 +97,7 @@ Keep each commit focused on one change. Describe what changes for the user, not 
 2. Make your change, with a test for anything with logic in it (image fitting, a native-file edit, a path check).
 3. Run `yarn lint`, `yarn typecheck` and `yarn test` and make sure they pass.
 4. For native changes, run the launch matrix (below) and check iOS by hand.
-5. Update `README.md` if you changed what users do or see.
+5. Update `README.md` or the matching page in `guide/` if you changed what users do or see.
 6. Open the PR and fill in the template.
 
 A maintainer will review it, usually within a few days. Expect questions on anything that writes into user projects; that's normal, not a sign of a problem with your PR.

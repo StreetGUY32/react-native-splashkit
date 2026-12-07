@@ -32,7 +32,7 @@ const TYPES: Record<keyof Config, string> = {
   darkVideo: 'string',
 };
 
-/** Every key splashkit.config.json and the Expo plugin accept (the README's options table lists the same). */
+/** Every key splashkit.config.json and the Expo plugin accept (guide/options.md lists the same). */
 export const CONFIG_KEYS = Object.keys(TYPES);
 
 function invalid(source: string, message: string): SplashkitError {

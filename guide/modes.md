@@ -1,0 +1,93 @@
+# Logo, full-screen, animation and dark mode
+
+Every splash style splashkit can make, with its limits.
+
+## Logo mode
+
+**Logo mode** (the default) centres your logo on a background colour. It's the only splash that looks the same on every screen, because Android 12+ draws the splash itself: one colour and an icon inside a 192 dp circle. splashkit stops with an error if your logo is too big for that circle, and tells you the largest `logoWidth` that fits its shape.
+
+```sh
+npx react-native-splashkit generate assets/logo.svg --background "#ffffff"
+```
+
+An SVG logo becomes an Android vector drawable, so it stays sharp at every density. If the SVG uses something a vector drawable can't draw exactly (gradients, text, masks, filters, `<use>`, matrix transforms, dashed strokes or CSS `<style>`), Android gets PNGs instead and the CLI says which feature caused it. Very detailed SVGs (over 100 KB of vector paths) also get PNGs, because Android would load that vector more slowly at every launch. For PNG logos, use at least 4× the logo width (400 px for the default 100 dp).
+
+## Full-screen image
+
+**Full-screen mode** fills the screen with an image, cropped to fit and never stretched:
+
+```sh
+npx react-native-splashkit generate assets/splash.jpg --mode full
+```
+
+Keep important content near the centre: landscape and foldable screens crop the most. On iOS the image is the launch screen itself. On Android the system splash can only show a colour, so users see the background colour for a moment, then the image until you call `hide()`. Use at least 2000 px on the long side, or an SVG.
+
+## Animated logo
+
+Pass a GIF or animated WebP as the logo (logo mode only for now):
+
+```sh
+npx react-native-splashkit generate assets/logo.gif --background "#ffffff"
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-animated.gif" width="512" alt="Two splash screens recorded on an Android emulator: a purple logo spinning once, and the same logo flipping once in 3D, each ending upright">
+</p>
+
+The system splash shows the first frame, then the animation plays once as soon as the app starts and stays on its last frame. `hide()` waits for the animation to finish, then hides (its promise resolves when hiding starts). Make the first frame your normal logo, so the switch is invisible.
+
+- Up to 2 s and 60 frames, and 1 MB once splashkit has converted it to an animated WebP.
+- Android 9+ and iOS play the WebP. Android 7–8.1 play a GIF copy that splashkit adds only when your `minSdkVersion` is below 28.
+- When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" or Battery Saver on Android), the first frame shows instead and `hide()` doesn't wait.
+- `--dark-logo` can be animated too; a still logo on the other side is shown as is.
+- For a full-screen animation, use a [video](#full-screen-video): a full-screen GIF would be several MB and slow to decode.
+- Tested on Android emulators (Android 7–8.1 path included). iOS playback is written but not yet checked on a device; if iOS can't play the file, the first frame shows.
+
+## Full-screen video
+
+In full mode, add `--video` with a short MP4 and pass its first frame as the image:
+
+```sh
+npx react-native-splashkit generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"
+```
+
+```json
+{
+  "mode": "full",
+  "image": "assets/intro-first-frame.png",
+  "video": "assets/intro.mp4",
+  "background": "#101010"
+}
+```
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-video.gif" width="640" alt="The same 2-second splashkit intro recorded on an Android phone emulator and a landscape tablet emulator: the logo spins in with rings rippling out and the splashkit wordmark fades in. The phone is filled edge to edge; on the tablet the video sits on the matching dark background">
+</p>
+
+The launch screen shows the image, then the video plays once over it as soon as the app starts and stays on its last frame. `hide()` waits for the end, like the animated logo. The video is always silent and never pauses music the user is playing.
+
+- **The file is copied as-is**, no conversion and no ffmpeg needed. It must be H.264 (8-bit), up to 2 s, 1080×1920 (1920 px on the long side) and 30 fps. MP4 and MOV both work. Most editor exports (After Effects, Premiere, DaVinci, CapCut) pass; iPhone camera clips and screen recordings are usually HEVC, 60 fps or too large. When a file doesn't pass, the error includes a one-line ffmpeg command that fixes it, for example:
+
+  ```sh
+  ffmpeg -i intro.mov -vf fps=30 -c:v libx264 -crf 18 -pix_fmt yuv420p -an splash.mp4
+  ```
+
+- **Every screen shape from one video:** it fills phones (at most 20% is cropped). Tablets, unfolded foldables and landscape show the whole video (minus at most 20% per side) on the background colour. Give the video a plain background in the same colour as `background` and it looks full-screen everywhere; splashkit warns when the image's edges don't match. Keep text and logos in the middle.
+- **About 1 MB is plenty** for 2 s at 1080×1920; splashkit warns above 2 MB. The video is added to the app as is.
+- **The image stays instead** when animations are off (Reduce Motion, Low Power Mode or video autoplay off on iPhone; "Remove animations" or Battery Saver on Android), on low-memory Android devices, or if the video can't start within 2 s.
+- **Dark mode:** `--dark-video` (`darkVideo`) plays in dark mode, with `--dark-logo` as its first frame.
+- Tested on Android emulators. iOS playback is written but not yet checked on a device; if it can't play, the image shows.
+
+## Dark mode
+
+Add `--dark-background`, and `--dark-logo` if the logo itself changes:
+
+```sh
+npx react-native-splashkit generate assets/logo.svg --background "#ffffff" --dark-background "#101010" --dark-logo assets/logo-dark.svg
+```
+
+## Preview
+
+To see any of these without building the app, run `npx react-native-splashkit preview`. It writes phone, foldable and tablet screens to `.splashkit/preview/`, a folder that ignores itself in git.
+
+Back to the [README](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md).
