@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+# [0.3.0](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.2.0...v0.3.0) (2026-12-07)
+
+### Features
+
+* move the logo off the hinge on half-open foldables ([#45](https://github.com/StreetGUY32/react-native-splashkit/issues/45)) ([4b4e64a](https://github.com/StreetGUY32/react-native-splashkit/commit/4b4e64a59034180568449f080ebd7d76967695c6))
+
 # [0.2.0](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.1.1...v0.2.0) (2026-12-06)
 
 ### Bug Fixes
