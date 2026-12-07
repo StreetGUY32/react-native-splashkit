@@ -1,0 +1,36 @@
+name: Retry iOS build
+# GitHub's macOS runners are sometimes all busy: build-ios then waits, is never picked up, and
+# ends as cancelled with no steps run. Re-run it (up to 2 more attempts) for the weekly build,
+# unless a newer CI run on the branch has started (re-running would cancel it via concurrency).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-run build-ios if no runner picked it up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          stuck=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" \
+            --jq '[.jobs[] | select(.name == "build-ios" and .conclusion == "cancelled" and (.steps | length) == 0)] | length')
+          latest=$(gh run list --workflow ci.yml --branch "$BRANCH" --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$stuck" = 1 ] && [ "$latest" = "$RUN" ]; then
+            sleep 600 # give the runner queue time to clear
+            gh run rerun "$RUN" --failed
+          else
+            echo "Nothing to retry (stuck=$stuck, latest=$latest)."
+          fi
