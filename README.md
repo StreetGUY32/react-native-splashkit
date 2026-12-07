@@ -223,6 +223,10 @@ If you load fonts or data first, call `hide()` after they're ready.
 | [Tested launch paths](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/tested.md) | The Android launch matrix and platform limits |
 | [Troubleshooting](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/troubleshooting.md) | Common problems, migrating from expo-splash-screen, react-native-bootsplash and react-native-splash-screen |
 
+## Articles
+
+- [React Native Splash Screen in 2026: One Image, iOS and Android, Dark Mode and Animation](https://dev.to/streetguy32/react-native-splash-screen-in-2026-one-image-ios-and-android-dark-mode-and-animation-1bl9) on DEV ([also on Medium](https://medium.com/@asjadraja32/react-native-splash-screen-in-2026-one-image-ios-and-android-dark-mode-and-animation-2b36162e6258))
+
 ## Using with AI agents
 
 Every command runs without prompts with `--json`, and the repo ships an [Agent Skill](https://github.com/StreetGUY32/react-native-splashkit/blob/main/skills/react-native-splashkit/SKILL.md) that teaches coding agents the setup:
