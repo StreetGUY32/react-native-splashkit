@@ -35,4 +35,6 @@ dependencies {
   implementation "com.facebook.react:react-android"
   // api: the app theme Theme.Splashkit extends Theme.SplashScreen from this library
   api "androidx.core:core-splashscreen:1.2.0"
+  // FoldingFeature: keep the logo off a separating hinge (React Native apps already include androidx.window)
+  implementation "androidx.window:window-java:1.5.1"
 }

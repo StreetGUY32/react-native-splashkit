@@ -30,7 +30,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.util.Consumer
+import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
 
 /**
  * Splash state for the whole process. Every method runs on the UI thread, except reads of [visible].
@@ -49,6 +55,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
  * Full-screen video (full mode, app has raw splashkit_video): the overlay shows the image (the video's
  * first frame), plays the video over it once from its first decoded frame, holds the last frame; hide()
  * waits. Image and video fill phones and fit wider screens on the background colour ([FIT_ZOOM]).
+ * Half-open foldable (a separating hinge): the overlay moves the logo to the centre of one pane, top for a
+ * horizontal hinge, start for a vertical one ([Hinge]). The system splash before it is OS-drawn and can't.
  */
 object Splashkit {
   private const val FADE_MS = 220L
@@ -84,6 +92,8 @@ object Splashkit {
   fun install(activity: Activity) {
     // If the activity is recreated (fold, config change) after hide(), held is false: no second hold.
     overlay = null // belonged to the previous activity; don't leak it or report it as visible
+    hinge?.stop()
+    hinge = null
     playing = false // its animation went with it
     animationId++
     // A hide() was waiting for that animation: finish it now instead of playing again.
@@ -121,6 +131,8 @@ object Splashkit {
     activity?.window?.decorView?.invalidate()
     val view = overlay ?: return
     overlay = null
+    hinge?.stop()
+    hinge = null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       (view.context as Activity).window.isNavigationBarContrastEnforced = navContrast
     }
@@ -194,6 +206,46 @@ object Splashkit {
       activity.window.isNavigationBarContrastEnforced = false
     }
     overlay = view
+    // ponytail: logo mode only; a full-screen image or video spans the hinge on purpose.
+    if (image == 0) hinge = Hinge(activity, anim ?: img)
+  }
+
+  private var hinge: Hinge? = null
+
+  /**
+   * Keeps the logo off a separating hinge (half-open book or tabletop foldable, dual-screen): moves it
+   * to the centre of the top pane (horizontal hinge) or the start pane (vertical hinge), and back to
+   * the centre when the device opens flat. Follows posture changes while the splash is up.
+   */
+  private class Hinge(activity: Activity, private val logo: View) : Consumer<WindowLayoutInfo> {
+    private val tracker = WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(activity))
+    private val window = activity.window.decorView
+
+    init {
+      tracker.addWindowLayoutInfoListener(activity, ContextCompat.getMainExecutor(activity), this)
+    }
+
+    override fun accept(info: WindowLayoutInfo) {
+      val fold = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull { it.isSeparating }
+      // Feature bounds are in window coordinates; the overlay fills the window.
+      window.post {
+        val (w, h) = window.width.toFloat() to window.height.toFloat()
+        val b = fold?.bounds
+        logo.translationX = 0f
+        logo.translationY = 0f
+        if (b == null) return@post
+        if (fold.orientation == FoldingFeature.Orientation.HORIZONTAL) {
+          logo.translationY = b.top / 2f - h / 2f
+        } else {
+          val rtl = window.layoutDirection == View.LAYOUT_DIRECTION_RTL
+          logo.translationX = (if (rtl) (b.right + w) / 2f else b.left / 2f) - w / 2f
+        }
+      }
+    }
+
+    // ponytail: stopped by hide() or the next install(); an activity finished with the splash still up
+    // keeps the listener (and itself) until the process ends. Stop in onDestroy if that ever matters.
+    fun stop() = tracker.removeWindowLayoutInfoListener(this)
   }
 
   private fun animationEnded(id: Int) {

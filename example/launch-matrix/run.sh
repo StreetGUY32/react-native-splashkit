@@ -85,15 +85,17 @@ px = [im.getpixel((im.width // 20, im.height // 2)) for im in px]
 print('darkswitch background light', px[0], 'dark', px[1]); exit(px[0] == px[1])" || fail "darkswitch colour did not change"; }
 
 # Foldable emulator only (Pixel Fold AVD). Fold state takes a few seconds to settle.
-centred() { # name image: print logo centre offset from screen centre in px (letterbox cropped)
+centred() { # name image [start]: logo centre offset from the screen centre in px (letterbox cropped);
+  # start: expect it in the middle of the start (left) pane of a vertical hinge, a quarter width left
   python3 -c "from PIL import Image
 im = Image.open('$2').convert('RGB'); box = im.point(lambda v: 255 if v > 8 else 0).getbbox(); im = im.crop(box); w, h = im.size
 pur = lambda p: p[2] > 180 and p[0] < 170 and p[1] < 110
 xs = [x for x in range(w) if pur(im.getpixel((x, h // 2)))]
 ys = [y for y in range(h) if pur(im.getpixel((min(xs) + 4 if xs else w // 2, y)))]
 dx = (min(xs) + max(xs)) // 2 - w // 2 if xs else None; dy = (min(ys) + max(ys)) // 2 - h // 2 if ys else None
-print('$1', 'screen', w, 'x', h, 'logo centre offset', dx, dy); exit(dx is None or dy is None or abs(dx) > 2 or abs(dy) > 2)" \
-  || fail "$1 logo not centred"; }
+ex = -(w // 4) if '${3:-}' == 'start' else 0; tol = 8 if ex else 2
+print('$1', 'screen', w, 'x', h, 'logo centre offset', dx, dy, 'expected', ex, 0); exit(dx is None or dy is None or abs(dx - ex) > tol or abs(dy) > 2)" \
+  || fail "$1 logo not where expected"; }
 centrelast() { local f; f=$(lastsplash "$1"); if [ -n "$f" ]; then centred "$1-centre" "$f"; else fail "$1: no splash frame"; fi; }
 lastsplash() { # name: newest frame of a recording labelled splash
   for f in $(ls -r "$OUT/$1/f"); do
@@ -107,8 +109,14 @@ coldopen()    { unfolded; fresh; record coldopen 10 "$start" +splash; }
 foldduring()  { unfolded; fresh; record foldduring 12 "$start; sleep 1.5; adb emu fold >/dev/null" BLACK=1.5,bg=1.5,+splash; }
 unfoldduring(){ folded; fresh; record unfoldduring 12 "$start; sleep 1.5; adb emu unfold >/dev/null" BLACK=1.5,bg=1.5,+splash; }
 foldcentre()  { centrelast foldduring; centrelast unfoldduring; }
-halfopen()    { unfolded; adb emu posture 2 >/dev/null; sleep 4; fresh; bash -c "$start"; sleep 2; shot "$OUT/halfopen.png"; centred halfopen "$OUT/halfopen.png"; adb emu posture 3 >/dev/null; }
-foldable()    { coldfolded; coldopen; foldduring; unfoldduring; foldcentre; halfopen; unfolded; }
+# Half open (book posture, vertical hinge): the overlay keeps the logo off the hinge, in the start pane.
+halfopen()    { unfolded; adb emu posture 2 >/dev/null; sleep 4; fresh; bash -c "$start"; sleep 2; shot "$OUT/halfopen.png"; centred halfopen "$OUT/halfopen.png" start; adb emu posture 3 >/dev/null; }
+# Opening flat while the splash is up: the logo goes from the start pane back to the centre.
+# (Run with the still logo: a flip animation can be edge-on in a shot.)
+posture()     { unfolded; adb emu posture 2 >/dev/null; sleep 4; fresh; bash -c "$start"; sleep 1.2
+  shot "$OUT/posture-half.png"; adb emu posture 3 >/dev/null; sleep 0.6; shot "$OUT/posture-flat.png"
+  centred posture-half "$OUT/posture-half.png" start; centred posture-flat "$OUT/posture-flat.png"; }
+foldable()    { coldfolded; coldopen; foldduring; unfoldduring; foldcentre; halfopen; posture; unfolded; }
 
 # Animated logo: build the example after `generate assets/logo-animated.gif` (or logo-rotating.gif,
 # logo-flip.gif; see CONTRIBUTING). The logo's width must change by over 20 % while it plays, and the
