@@ -1,10 +1,11 @@
 #!/bin/bash
 # iOS launch check on a simulator. For each splash style it generates the example's splash, builds a
 # Release app for the simulator (JS bundled, no Metro), installs it fresh (iOS caches launch screens) and
-# launches it cold, taking screenshots in a loop for 9 s. The timeline must start on the splash (the logo
-# splash for logo styles), never go black, end on the app (the example hides after 4 s) and not return to
-# the splash. Animated styles: 2+ splash shots that differ.
-# Needs: macOS with Xcode 26 and an iOS simulator runtime, pods installed, the built CLI, python3 with Pillow.
+# launches it cold while recording the screen. The timeline must start on the splash (the logo splash for
+# logo styles), never go black, end on the app (the example hides after 4 s) and not return to the splash.
+# Animated styles: 2+ splash frames that differ.
+# Needs: macOS with Xcode 26 and an iOS simulator runtime, pods installed, the built CLI, ffmpeg,
+# python3 with Pillow.
 # Shots go to $OUT. Usage: example/launch-matrix/ios.sh [style...]   (default: logo animated full video)
 set -u
 STYLES=${*:-logo animated full video}
@@ -41,17 +42,27 @@ for s in $STYLES; do
     -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath ios/build \
     CODE_SIGNING_ALLOWED=NO -quiet build >"$OUT/$s-build.log" 2>&1 || { fail "$s build (see $s-build.log)"; continue; }
   xcrun simctl uninstall "$DEV" $B 2>/dev/null; xcrun simctl install "$DEV" "$APP"
-  # simctl screenshots take a while on CI, so shoot in a loop and note each shot's time since launch.
-  t0=$(now); xcrun simctl launch "$DEV" $B >/dev/null
-  while :; do t=$(now); dt=$(awk "BEGIN { printf \"%.2f\", $t - $t0 }"); shot "$OUT/$s-$dt.png"
-    awk "BEGIN { exit !($dt > 9) }" && break; done
+  # Record the screen (screenshots take seconds each on CI), launch while recording, then frames at 10 fps.
+  rm -rf "$OUT/$s"; mkdir -p "$OUT/$s"
+  xcrun simctl io "$DEV" recordVideo --codec h264 --force "$OUT/$s.mp4" 2>/dev/null & rec=$!
+  sleep 3; xcrun simctl launch "$DEV" $B >/dev/null; sleep 12
+  kill -INT $rec; wait $rec
+  ffmpeg -loglevel error -i "$OUT/$s.mp4" -vf fps=10 "$OUT/$s/%04d.png" || fail "$s no frames"
+  shot "$OUT/$s-end.png" # the recorder only writes frames on change, so the tail can be missing
   python3 - "$OUT" "$s" <<'EOF' || fail "$s (timeline above)"
 import glob, os, subprocess, sys
 from PIL import Image, ImageChops
 out, s = sys.argv[1:]
-shots = sorted(glob.glob(f'{out}/{s}-[0-9]*.png'), key=lambda f: float(f.rsplit('-', 1)[1][:-4]))
+shots = sorted(glob.glob(f'{out}/{s}/*.png')) + [f'{out}/{s}-end.png']
 labels = [subprocess.run(['python3', 'launch-matrix/classify.py', '--one', f], capture_output=True, text=True).stdout.strip() for f in shots]
-print(f'{s}: ' + ', '.join(f"{l} {f.rsplit('-', 1)[1][:-4]}s" for f, l in zip(shots, labels)))
+runs = []  # run-length timeline; simctl recording timestamps drift, so the seconds are rough (order is right)
+for i, l in enumerate(labels[:-1]):
+    if runs and runs[-1][0] == l: runs[-1][2] = i
+    else: runs.append([l, i, i])
+print(f'{s}: ' + ' | '.join(f'{l} {x/10:.1f}-{(y+1)/10:.1f}s' for l, x, y in runs) + f' || end: {labels[-1]}')
+# Drop the home screen and launch zoom before the app's first frame.
+skip = next((i for i, l in enumerate(labels) if l != 'other'), len(labels) - 1)
+shots, labels = shots[skip:], labels[skip:]
 bad = []
 first_app = labels.index('app') if 'app' in labels else len(labels)
 splash = [f for f, l in zip(shots[:first_app], labels[:first_app])]

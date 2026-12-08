@@ -219,9 +219,10 @@ jobs:
           bundle install
           bundle exec pod install --project-directory=ios
 
-      - name: Build the CLI and install Pillow
+      - name: Build the CLI, install Pillow and ffmpeg
         run: |
           yarn prepare
+          command -v ffmpeg || brew install ffmpeg
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
