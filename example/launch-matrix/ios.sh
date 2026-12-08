@@ -42,6 +42,9 @@ for s in $STYLES; do
     -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath ios/build \
     CODE_SIGNING_ALLOWED=NO -quiet build >"$OUT/$s-build.log" 2>&1 || { fail "$s build (see $s-build.log)"; continue; }
   xcrun simctl uninstall "$DEV" $B 2>/dev/null; xcrun simctl install "$DEV" "$APP"
+  # Warm-up launch: iOS renders the launch screen snapshot after install, so the very first launch
+  # zooms in a black window. Users see that once per install; check the launches after it.
+  xcrun simctl launch "$DEV" $B >/dev/null; sleep 8; xcrun simctl terminate "$DEV" $B 2>/dev/null; sleep 2
   # Record the screen (screenshots take seconds each on CI), launch while recording, then frames at 10 fps.
   rm -rf "$OUT/$s"; mkdir -p "$OUT/$s"
   xcrun simctl io "$DEV" recordVideo --codec h264 --force "$OUT/$s.mp4" 2>/dev/null & rec=$!
