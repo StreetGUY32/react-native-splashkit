@@ -7,9 +7,16 @@ export default function App() {
 
   useEffect(() => {
     // Hold 4 s so example/launch-matrix/run.sh can see the splash on every launch path.
+    // example/launch-matrix/coldstart.sh builds with 0 and times the splashkit-bench logs.
+    const HOLD_MS = 4000;
+    console.log('splashkit-bench ready');
     const t = setTimeout(
-      () => hide({ fade: true }).then(() => setVisible(isVisible())),
-      4000
+      () =>
+        hide({ fade: true }).then(() => {
+          console.log('splashkit-bench hidden');
+          setVisible(isVisible());
+        }),
+      HOLD_MS
     );
     return () => clearTimeout(t);
   }, []);
