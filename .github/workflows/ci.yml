@@ -235,4 +235,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-launch
-          path: ${{ runner.temp }}/ios-launch
+          # Recordings, end shots and build logs only: the extracted frames are ~300 MB.
+          path: |
+            ${{ runner.temp }}/ios-launch/*.mp4
+            ${{ runner.temp }}/ios-launch/*.png
+            ${{ runner.temp }}/ios-launch/*.log
