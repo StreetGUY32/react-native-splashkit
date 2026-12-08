@@ -211,11 +211,23 @@ export default function RootLayout() {
 
 If you load fonts or data first, call `hide()` after they're ready.
 
+## Startup cost
+
+Median of 10 cold launches on an Android emulator set up like a budget phone (2 cores, 2 GB RAM), calling `hide()` right after the first render:
+
+| Splash | App ready | `hide()` waited after that |
+|---|---|---|
+| Logo | 0.77 s | 0.08 s |
+| Animated logo (1.5 s) | 0.78 s | 1.50 s |
+| Video (2 s, 1080×1920) | 0.80 s | 2.44 s |
+
+An animation doesn't slow your app's start. The only cost is that `hide()` waits for it to finish. Details and the script to measure your own device: [Startup cost](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md#startup-cost).
+
 ## Guides
 
 | Guide | What's in it |
 |---|---|
-| [Splash styles](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md) | Logo, full-screen image, animated logo, full-screen video, dark mode, preview |
+| [Splash styles](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md) | Logo, full-screen image, animated logo, full-screen video, dark mode, preview, startup cost |
 | [Options](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/options.md) | Every `splashkit.config.json` key, plugin option and CLI flag |
 | [Commands](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/commands.md) | `init`, `generate`, `preview`, `doctor`, `undo`, and the native files they change |
 | [Runtime API](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/runtime.md) | `hide()`, `show()`, `isVisible()`, mocking in Jest |

@@ -78,6 +78,22 @@ The launch screen shows the image, then the video plays once over it as soon as 
 - **Dark mode:** `--dark-video` (`darkVideo`) plays in dark mode, with `--dark-logo` as its first frame.
 - Tested on Android emulators. iOS playback is written but not yet checked on a device; if it can't play, the image shows.
 
+## Startup cost
+
+Measured on an Android emulator set up like a budget phone (2 cores, 2 GB RAM, 720×1600, Android 15) with the example app as a release build. Each number is the median of 10 cold launches. The example calls `hide()` as soon as it renders, so this is the worst case for waiting.
+
+| Splash | App ready | `hide()` waited after that |
+|---|---|---|
+| Logo | 0.77 s | 0.08 s |
+| Animated logo (1.5 s) | 0.78 s | 1.50 s |
+| Video (2 s, 1080×1920) | 0.80 s | 2.44 s |
+| Video (2 s, 720×1280) | 0.89 s | 2.44 s |
+
+- **Decoding doesn't slow your app's start.** "App ready" (JS loaded, first render done) is about the same in every mode, because the animation plays alongside JS loading.
+- **The cost is the wait.** `hide()` waits for the animation to finish, so it adds up to the clip's length (plus about 0.4 s for the video decoder to start). An app that takes longer to load overlaps more of it and waits less. Keep clips short.
+- **A smaller video doesn't help.** 720×1280 waited exactly as long as 1080×1920: the wait is the clip's length, not decoding.
+- An emulator on a laptop is not a real low-end phone, so treat these as rough. To measure on your own device, run [`example/launch-matrix/coldstart.sh`](../example/launch-matrix/coldstart.sh).
+
 ## Dark mode
 
 Add `--dark-background`, and `--dark-logo` if the logo itself changes:
