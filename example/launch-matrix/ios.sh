@@ -6,9 +6,11 @@
 # Animated styles: 2+ splash frames that differ.
 # Needs: macOS with Xcode 26 and an iOS simulator runtime, pods installed, the built CLI, ffmpeg,
 # python3 with Pillow.
-# Shots go to $OUT. Usage: example/launch-matrix/ios.sh [style...]   (default: logo animated full video)
+# stock = React Native's own launch screen (no splashkit storyboard), a baseline: only reports whether the
+# launch goes black, never fails. Shots go to $OUT.
+# Usage: example/launch-matrix/ios.sh [style...]   (default: logo animated full video stock)
 set -u
-STYLES=${*:-logo animated full video}
+STYLES=${*:-logo animated full video stock}
 B=splashkit.example
 EX=$(cd "$(dirname "$0")/.." && pwd); cd "$EX"
 OUT=${OUT:-${TMPDIR:-/tmp}/splashkit-ios}; rm -rf "$OUT"; mkdir -p "$OUT"
@@ -36,6 +38,7 @@ for s in $STYLES; do
     animated) gen assets/logo-animated.gif ;;
     full)     gen assets/intro-first-frame.png --mode full ;;
     video)    gen assets/intro-first-frame.png --mode full --video assets/intro.mp4 ;;
+    stock)    gen assets/logo.svg; cp launch-matrix/stock-LaunchScreen.storyboard ios/SplashkitExample/LaunchScreen.storyboard ;;
     *) echo "unknown style $s"; exit 2 ;;
   esac
   xcodebuild -workspace ios/SplashkitExample.xcworkspace -scheme SplashkitExample -configuration Release \
@@ -63,6 +66,9 @@ for i, l in enumerate(labels[:-1]):
     if runs and runs[-1][0] == l: runs[-1][2] = i
     else: runs.append([l, i, i])
 print(f'{s}: ' + ' | '.join(f'{l} {x/10:.1f}-{(y+1)/10:.1f}s' for l, x, y in runs) + f' || end: {labels[-1]}')
+if s == 'stock':  # white like the app, so only black frames mean anything here
+    print('stock: ' + ('black during launch' if 'BLACK' in labels else 'no black frames'))
+    sys.exit(0)
 # Drop the home screen and launch zoom before the app's first frame.
 skip = next((i for i, l in enumerate(labels) if l != 'other'), len(labels) - 1)
 shots, labels = shots[skip:], labels[skip:]
