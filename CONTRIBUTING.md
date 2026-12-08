@@ -114,7 +114,11 @@ A maintainer will review it, usually within a few days. Expect questions on anyt
 5. Animated logo: from `example/`, run `node ../lib/cli/index.js generate assets/logo-animated.gif --background "#101010" --dark-background "#000000"` (a pulse; `logo-rotating.gif` spins flat, `logo-flip.gif` flips in 3D), rebuild and install, then `run.sh animation`: the logo must move during the splash and the splash must end on the app. Regenerate with `assets/logo.svg` afterwards (the example ships the still logo).
 6. Full-screen video: from `example/`, run `node ../lib/cli/index.js generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"`, rebuild and install, then `run.sh cold` on a phone, `run.sh foldable` and `run.sh largescreen`: the image shows, the video plays over it with no black or empty frame, and it ends on the app. On the foldable and tablet the video sits on the background colour. Regenerate with `assets/logo.svg` afterwards.
 
-Not covered yet: OTA reload, Expo Router, split screen, iOS.
+### iOS
+
+`example/launch-matrix/ios.sh` runs in CI on every pull request (the `launch-ios` job) and uploads the screen recordings as the `ios-launch` artifact. To run it locally you need Xcode 26 with an iOS simulator, CocoaPods installed in `example/ios`, ffmpeg and Python with Pillow; then `yarn prepare` and `example/launch-matrix/ios.sh` (or name styles: `ios.sh animated video`). It prints a timeline per launch, for example `logo: ... | splash 3.2-7.0s | app 7.1-15.0s || end: app`. The seconds are rough (the simulator's recording timestamps drift); the order is what's checked.
+
+Not covered yet: OTA reload, Expo Router, split screen.
 
 ## Releases
 

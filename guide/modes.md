@@ -33,6 +33,10 @@ npx react-native-splashkit generate assets/logo.gif --background "#ffffff"
 <p align="center">
   <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-animated.gif" width="512" alt="Two splash screens recorded on an Android emulator: a purple logo spinning once, and the same logo flipping once in 3D, each ending upright">
 </p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-ios-animated.gif" height="300" alt="The same purple logo on an iPhone simulator: it pulses once, holds its last frame, then hands over to the example app">
+</p>
+<p align="center"><sub>Android emulator (top) and iPhone 17 simulator.</sub></p>
 
 The system splash shows the first frame, then the animation plays once as soon as the app starts and stays on its last frame. `hide()` waits for the animation to finish, then hides (its promise resolves when hiding starts). Make the first frame your normal logo, so the switch is invisible.
 
@@ -41,7 +45,7 @@ The system splash shows the first frame, then the animation plays once as soon a
 - When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" or Battery Saver on Android), the first frame shows instead and `hide()` doesn't wait.
 - `--dark-logo` can be animated too; a still logo on the other side is shown as is.
 - For a full-screen animation, use a [video](#full-screen-video): a full-screen GIF would be several MB and slow to decode.
-- Tested on Android emulators (Android 7–8.1 path included). iOS playback is written but not yet checked on a device; if iOS can't play the file, the first frame shows.
+- Tested on Android emulators (Android 7–8.1 path included) and an iPhone simulator, not yet on real phones. If iOS can't play the file, the first frame shows.
 
 ## Full-screen video
 
@@ -63,6 +67,10 @@ npx react-native-splashkit generate assets/intro-first-frame.png --mode full --v
 <p align="center">
   <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-video.gif" width="640" alt="The same 2-second splashkit intro recorded on an Android phone emulator and a landscape tablet emulator: the logo spins in with rings rippling out and the splashkit wordmark fades in. The phone is filled edge to edge; on the tablet the video sits on the matching dark background">
 </p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-ios-video.gif" height="300" alt="The same splashkit intro on an iPhone simulator: the logo spins in and the splashkit wordmark fades in, then the example app appears">
+</p>
+<p align="center"><sub>Android phone and tablet emulators (top) and iPhone 17 simulator.</sub></p>
 
 The launch screen shows the image, then the video plays once over it as soon as the app starts and stays on its last frame. `hide()` waits for the end, like the animated logo. The video is always silent and never pauses music the user is playing.
 
@@ -76,7 +84,7 @@ The launch screen shows the image, then the video plays once over it as soon as 
 - **About 1 MB is plenty** for 2 s at 1080×1920; splashkit warns above 2 MB. The video is added to the app as is.
 - **The image stays instead** when animations are off (Reduce Motion, Low Power Mode or video autoplay off on iPhone; "Remove animations" or Battery Saver on Android), on low-memory Android devices, or if the video can't start within 2 s.
 - **Dark mode:** `--dark-video` (`darkVideo`) plays in dark mode, with `--dark-logo` as its first frame.
-- Tested on Android emulators. iOS playback is written but not yet checked on a device; if it can't play, the image shows.
+- Tested on Android emulators and an iPhone simulator, not yet on real phones. If it can't play, the image shows.
 
 ## Startup cost
 

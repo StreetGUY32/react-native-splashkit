@@ -16,9 +16,13 @@
   <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-video.gif" height="300" alt="A 2-second full-screen video splash recorded on an Android phone and a landscape tablet: the logo spins in with rings rippling out and the splashkit wordmark fades in">
 </p>
 <p align="center"><sub>Animated logo and full-screen video, recorded on Android emulators.</sub></p>
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-ios.gif" height="300" alt="Three splash screens recorded on an iPhone simulator, side by side: a still purple logo, the same logo pulsing once and holding, and the full-screen video with the splashkit wordmark fading in; all three then hand over to the example app">
+</p>
+<p align="center"><sub>Logo, animated logo and full-screen video on an iPhone 17 simulator, recorded in CI.</sub></p>
 
 > [!WARNING]
-> Pre-1.0: options and the API may change. Android is tested on an Android 15 emulator; iOS is built in CI but not yet run on a device or simulator.
+> Pre-1.0: options and the API may change. Android is tested on Android 15 emulators; iOS is tested on an iPhone simulator in CI on every pull request. Neither has been tested on a real phone yet.
 
 You give splashkit one image and a background colour. It writes every native splash asset and setting for iOS and Android, keeps the splash on screen until your app calls `hide()`, and can bring it back with `show()`.
 
