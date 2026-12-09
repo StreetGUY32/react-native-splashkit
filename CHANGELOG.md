@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+## [0.3.1](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.0...v0.3.1) (2026-12-09)
+
+### Bug Fixes
+
+* **ios:** keep the animated logo's last frame; add an iOS simulator launch check ([#49](https://github.com/StreetGUY32/react-native-splashkit/issues/49)) ([8c59abd](https://github.com/StreetGUY32/react-native-splashkit/commit/8c59abd16f7cc91ca2fe65b7cdfd48187701471d))
+
 # [0.3.0](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.2.0...v0.3.0) (2026-12-07)
 
 ### Features
