@@ -102,6 +102,27 @@ Measured on an Android emulator set up like a budget phone (2 cores, 2 GB RAM, 7
 - **A smaller video doesn't help.** 720×1280 waited exactly as long as 1080×1920: the wait is the clip's length, not decoding.
 - An emulator on a laptop is not a real low-end phone, so treat these as rough. To measure on your own device, run [`example/launch-matrix/coldstart.sh`](../example/launch-matrix/coldstart.sh).
 
+## App size
+
+What splashkit adds to your app, measured with the example app's files.
+
+The runtime is small on both platforms. On Android it's about 13 KB of code plus about 10 KB for androidx `core-splashscreen`, measured before R8 shrinking. The foldable hinge support uses androidx `window`, which React Native apps already include. On iOS it's one small Obj-C++ file. The JS part is about 1 KB.
+
+The splash files depend on the style:
+
+| Splash | Android | iOS |
+|---|---|---|
+| Logo, SVG | 1 KB (vector drawable) | 6 KB |
+| Logo, PNG | 35 KB (five densities) | 11 KB |
+| Animated logo (1.5 s) | 150 KB | 71 KB |
+| Full-screen image | 52 KB | 52 KB |
+| Full-screen video (2 s, 1080×1920) | 282 KB | 282 KB |
+
+- **Your files set the size.** splashkit resizes images for each screen density, but your logo, image or video decides most of it. Videos are added exactly as they are; splashkit warns above 2 MB.
+- **Dark mode** adds a second set of files only if you give a dark logo, image or video. A dark background colour costs nothing.
+- **An animated logo on Android** includes a GIF copy for Android 7–8.1. With `minSdkVersion` 28 or higher, that copy is left out.
+- **Nothing from the CLI reaches your app.** `sharp`, which `generate` uses to convert images, adds about 21 MB to `node_modules` on your computer, but it isn't bundled into your app.
+
 ## Dark mode
 
 Add `--dark-background`, and `--dark-logo` if the logo itself changes:
