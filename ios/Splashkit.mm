@@ -94,7 +94,18 @@ static void animate(UIView *view)
           *stop = true;
           return;
         }
-        logo.image = [UIImage imageWithCGImage:image scale:3 orientation:UIImageOrientationUp]; // @3x frames
+        UIImage *frame = [UIImage imageWithCGImage:image scale:3 orientation:UIImageOrientationUp]; // @3x frames
+        if (index + 1 >= frames) {
+          // ImageIO reuses the frame's buffer once playback stops, which blanked the held last frame:
+          // keep a copy of it instead.
+          UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+          format.scale = 3;
+          frame = [[[UIGraphicsImageRenderer alloc] initWithSize:frame.size format:format]
+              imageWithActions:^(UIGraphicsImageRendererContext *context) {
+                [frame drawAtPoint:CGPointZero];
+              }];
+        }
+        logo.image = frame;
         if (index + 1 >= frames) {
           *stop = true;
           animationEnded(which);

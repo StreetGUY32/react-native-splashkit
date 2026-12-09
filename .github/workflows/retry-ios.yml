@@ -18,7 +18,7 @@ jobs:
       github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     steps:
-      - name: Re-run build-ios if no runner picked it up
+      - name: Re-run build-ios and launch-ios if no runner picked them up
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -26,9 +26,9 @@ jobs:
           BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           stuck=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" \
-            --jq '[.jobs[] | select(.name == "build-ios" and .conclusion == "cancelled" and (.steps | length) == 0)] | length')
+            --jq '[.jobs[] | select((.name == "build-ios" or .name == "launch-ios") and .conclusion == "cancelled" and (.steps | length) == 0)] | length')
           latest=$(gh run list --workflow ci.yml --branch "$BRANCH" --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ "$stuck" = 1 ] && [ "$latest" = "$RUN" ]; then
+          if [ "$stuck" -ge 1 ] && [ "$latest" = "$RUN" ]; then
             sleep 600 # give the runner queue time to clear
             gh run rerun "$RUN" --failed
           else
