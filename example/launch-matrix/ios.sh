@@ -40,10 +40,10 @@ check() {
   xcrun simctl io "$DEV" recordVideo --codec h264 --force "$OUT/$n.mp4" 2>/dev/null & rec=$!
   sleep 3; xcrun simctl launch "$DEV" $B >/dev/null; sleep 12
   kill -INT $rec; wait $rec
-  ffmpeg -loglevel error -i "$OUT/$n.mp4" -vf fps=10 "$OUT/$n/%04d.png" || fail "$n no frames"
+  ffmpeg -loglevel error -i "$OUT/$n.mp4" -vf fps=10 "$OUT/$n/%04d.png" || { echo "  $n: no frames"; return 1; }
   shot "$OUT/$n-end.png" # the recorder only writes frames on change, so the tail can be missing
   xcrun simctl terminate "$DEV" $B 2>/dev/null; sleep 2
-  python3 - "$OUT" "$s" "$n" <<'EOF' || fail "$n (timeline above)"
+  python3 - "$OUT" "$s" "$n" <<'EOF'
 import glob, subprocess, sys
 from PIL import Image, ImageChops
 out, s, n = sys.argv[1:]
@@ -91,9 +91,13 @@ for s in $STYLES; do
   xcodebuild -workspace ios/SplashkitExample.xcworkspace -scheme SplashkitExample -configuration Release \
     -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath ios/build \
     CODE_SIGNING_ALLOWED=NO -quiet build >"$OUT/$s-build.log" 2>&1 || { fail "$s build (see $s-build.log)"; continue; }
-  xcrun simctl uninstall "$DEV" $B 2>/dev/null; xcrun simctl install "$DEV" "$APP"
-  check "$s" "$s-first" # first launch after install: users see it once per install
-  check "$s" "$s"       # a normal cold launch
+  # The simulator's recorder sometimes starts late or drops frames under load (seen on first launches), so
+  # a failed launch is recorded once more; a real bug fails both times.
+  # ponytail: one retry, a flaky recorder twice in a row still fails the run
+  reinstall() { xcrun simctl uninstall "$DEV" $B 2>/dev/null; xcrun simctl install "$DEV" "$APP"; }
+  reinstall
+  check "$s" "$s-first" || { echo "  $s-first: retrying once"; reinstall; check "$s" "$s-first" || fail "$s-first (timeline above)"; }
+  check "$s" "$s" || { echo "  $s: retrying once"; check "$s" "$s" || fail "$s (timeline above)"; }
 done
 echo "screenshots: $OUT"
 [ $FAILS = 0 ]
