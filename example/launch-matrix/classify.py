@@ -20,7 +20,9 @@ def label(f):
     region = im.crop((0, h // 8, w, h * 7 // 8)).getextrema()
     if all(hi < 8 for lo, hi in region):
         return 'BLACK'
-    if max(edge) < 30 and max(edge) - min(edge) < 4 and max(logo) - min(logo) < 4 and abs(logo[0] - edge[0]) < 4:
+    # Splash colour without the logo: the whole frame is one flat colour (a dark home screen is not).
+    flat = all(hi - lo < 12 for lo, hi in im.crop((0, h // 8, w, h * 7 // 8)).resize((16, 32)).getextrema())
+    if flat and max(edge) < 30 and max(edge) - min(edge) < 4 and max(logo) - min(logo) < 4 and abs(logo[0] - edge[0]) < 4:
         return 'bg'  # splash colour without the logo (system splash in solid-colour style)
     return 'other'
 if sys.argv[1] == '--one':  # label of one frame

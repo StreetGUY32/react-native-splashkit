@@ -2,27 +2,29 @@
 
 Which launch paths are tested, and what the platforms allow.
 
-The Android launch matrix (`example/launch-matrix/run.sh`) is run by hand before each release on Android 15 emulators (release build): Pixel 7a, Pixel Fold and Pixel Tablet. Pass means the splash shows without black frames, the logo stays centred, and the splash hands over to the app.
+The Android launch matrix (`example/launch-matrix/run.sh`) is run by hand before each release on Android 15 emulators (release build): Pixel 7a, Pixel Fold and Pixel Tablet. It has also been run on a real budget phone, an Infinix X659B on Android 11, which uses Android's older splash path (before Android 12). Pass means the splash shows without black frames, the logo stays centred, and the splash hands over to the app.
 
-| Launch path | Android |
-|---|---|
-| Cold start | pass |
-| Hot start (app in the background) | pass, no splash (Android shows none) |
-| Warm start (activity recreated, process alive) | pass, no splash flash |
-| Deep link, cold | pass |
-| Opened from a notification | pass; Android 13+ shows only the background colour for about 1 s first (the system asks for that style) |
-| Opened by another app (e.g. Settings) | pass, logo from the start |
-| Cold start while the device is locked | pass |
-| Restore after process death (from recents) | pass |
-| Leave and come back during the splash | pass |
-| Rotate during the splash | pass |
-| Activity recreated during the splash | pass, splash stays up |
-| Dark mode switched during the splash | pass, colours follow |
-| Foldable: cold start folded and unfolded | pass |
-| Foldable: fold or unfold during the splash | pass; the screen goes black for under a second while the phone switches displays, as for every app |
-| Foldable: half-open (book posture) | pass, the logo moves to the middle of one side, off the hinge |
-| Foldable: opened flat during the splash | pass, the logo moves back to the centre |
-| Tablet: cold start landscape and portrait, rotate | pass |
+| Launch path | Android 15 emulators | Android 11 phone |
+|---|---|---|
+| Cold start | pass | pass |
+| Hot start (app in the background) | pass, no splash (Android shows none) | pass, no splash |
+| Warm start (activity recreated, process alive) | pass, no splash flash | pass, no splash flash |
+| Deep link, cold | pass | pass |
+| Opened from a notification | pass; Android 13+ shows only the background colour for about 1 s first (the system asks for that style) | not tested (the phone's notification filter hides the test notification) |
+| Opened by another app (e.g. Settings) | pass, logo from the start | pass, logo from the start |
+| Cold start while the device is locked | pass | not tested (adb can't get past a lock code) |
+| Restore after process death (from recents) | pass | pass |
+| Leave and come back during the splash | pass | pass |
+| Rotate during the splash | pass | pass |
+| Activity recreated during the splash | pass, splash stays up | pass, splash stays up |
+| Dark mode switched during the splash | pass, colours follow | pass, colours follow |
+| Foldable: cold start folded and unfolded | pass | — |
+| Foldable: fold or unfold during the splash | pass; the screen goes black for under a second while the phone switches displays, as for every app | — |
+| Foldable: half-open (book posture) | pass, the logo moves to the middle of one side, off the hinge | — |
+| Foldable: opened flat during the splash | pass, the logo moves back to the centre | — |
+| Tablet: cold start landscape and portrait, rotate | pass | — |
+| Animated logo (pulse, flip, spin): plays once, holds, ends on the app | pass | pass |
+| Full-screen image and video: cold, deep link, opened by another app | pass | pass; the background colour shows for about 0.5 s first, then the image or video (Android draws its own splash first) |
 
 ## iOS
 

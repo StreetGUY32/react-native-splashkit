@@ -22,7 +22,7 @@
 <p align="center"><sub>Logo, animated logo and full-screen video on an iPhone 17 simulator, recorded in CI.</sub></p>
 
 > [!WARNING]
-> Pre-1.0: options and the API may change. Android is tested on Android 15 emulators; iOS is tested on an iPhone simulator in CI on every pull request. Neither has been tested on a real phone yet.
+> Pre-1.0: options and the API may change. Android is tested on Android 15 emulators, plus cold starts on a budget Android 11 phone; iOS is tested on an iPhone simulator in CI on every pull request. It has not been tested on a real iPhone yet.
 
 You give splashkit one image and a background colour. It writes every native splash asset and setting for iOS and Android, keeps the splash on screen until your app calls `hide()`, and can bring it back with `show()`.
 
@@ -217,13 +217,13 @@ If you load fonts or data first, call `hide()` after they're ready.
 
 ## Startup cost
 
-Median of 10 cold launches on an Android emulator set up like a budget phone (2 cores, 2 GB RAM), calling `hide()` right after the first render:
+Median of 10 cold launches on a budget Android phone (Infinix X659B, Android 11), calling `hide()` right after the first render:
 
 | Splash | App ready | `hide()` waited after that |
 |---|---|---|
-| Logo | 0.77 s | 0.08 s |
-| Animated logo (1.5 s) | 0.78 s | 1.50 s |
-| Video (2 s, 1080×1920) | 0.80 s | 2.44 s |
+| Logo | 0.39 s | 0.05 s |
+| Animated logo (1.5 s) | 0.39 s | 1.42 s |
+| Video (2 s, 1080×1920) | 0.38 s | 2.08 s |
 
 An animation doesn't slow your app's start. The only cost is that `hide()` waits for it to finish. Details and the script to measure your own device: [Startup cost](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md#startup-cost).
 

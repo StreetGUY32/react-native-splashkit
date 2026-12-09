@@ -34,6 +34,10 @@ record() { # name seconds trigger [allow, see classify.py]
   [ $rc = 0 ] || fail "$n timeline"; [ "$end" = app ] || fail "$n ends on '$end'"
 }
 start="adb shell am start -n $A >/dev/null"
+# node "regex": "x y" centre of the first on-screen node whose text or content-desc matches (empty if none).
+node() { adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -o -E "<node [^>]*>" \
+  | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | paste -sd' ' - \
+  | awk '{ if (NF == 4) print int(($1+$3)/2), int(($2+$4)/2) }'; }
 fresh() { adb shell am force-stop $P; adb shell input keyevent KEYCODE_HOME; sleep 2; }
 running() { fresh; bash -c "$start"; sleep 7; }
 
@@ -48,7 +52,12 @@ locked()      { fresh; adb shell input keyevent KEYCODE_SLEEP; sleep 2; bash -c 
                 record locked 8 true +splash; }
 restore()     { running; adb shell input keyevent KEYCODE_HOME; sleep 2; adb shell am kill $P; sleep 1
                 [ -z "$(adb shell pidof $P)" ] || { fail "restore: am kill left the process running"; return; }
-                record restore 10 "adb shell input keyevent KEYCODE_APP_SWITCH; sleep 1.2; adb shell input tap 540 1200" +splash; }
+                # Tap the app's card in recents: under its title where the launcher shows one (phones),
+                # else the middle of the screen (Pixel emulator).
+                record restore 10 "adb shell input keyevent KEYCODE_APP_SWITCH; sleep 1.2
+                  xy=\$(adb exec-out uiautomator dump /dev/tty 2>/dev/null | grep -o -E '<node [^>]*text=\"SplashkitExample\"[^>]*>' | head -1 \\
+                    | grep -o 'bounds=\"[^\"]*\"' | grep -o '[0-9]*' | paste -sd' ' - | awk '{ if (NF == 4) print int((\$1+\$3)/2), \$4 + 300 }')
+                  adb shell input tap \${xy:-540 1200}" +splash; }
 # going home shrinks the window; a frame of that animation can read as bg
 away()        { fresh; record away 12 "$start; sleep 2; adb shell input keyevent KEYCODE_HOME; sleep 2; $start" bg=0.2,+splash; }
 rotate()      { fresh; adb shell settings put system accelerometer_rotation 0
@@ -62,18 +71,15 @@ notification(){ running; adb shell pm grant $P android.permission.POST_NOTIFICAT
                 adb shell am broadcast -n $P/.PostNotification >/dev/null
                 adb shell input keyevent KEYCODE_HOME; sleep 1; adb shell am kill $P; sleep 1
                 adb shell cmd statusbar expand-notifications; sleep 1
-                local xy; xy=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null \
-                  | grep -o 'text="Splashkit launch matrix"[^>]*bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' \
-                  | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | tr -d '[' | tr ']' ',' \
-                  | awk -F, '{print int(($1+$3)/2), int(($2+$4)/2)}')
+                # Some launchers give the title as text, others only as the row's content-desc: tap that
+                # row in the middle of the screen.
+                local xy w; xy=$(node "[^\"]*Splashkit launch matrix[^\"]*")
                 [ -n "$xy" ] || { fail "notification: not found in the shade"; return; }
+                w=$(adb shell wm size | grep -o '[0-9]*x' | tr -d x | tail -1); xy="$((w / 2)) ${xy#* }"
                 record notification 10 "adb shell input tap $xy" bg=1.5,+splash; }
 # Opened by another app (Settings > App info > Open): splash must show the logo, not only the colour.
 otherapp()    { fresh; adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$P >/dev/null; sleep 2.5
-                local xy; xy=$(adb exec-out uiautomator dump /dev/tty 2>/dev/null \
-                  | grep -o 'content-desc="Open"[^>]*bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' \
-                  | grep -o '\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]' | tr -d '[' | tr ']' ',' \
-                  | awk -F, '{print int(($1+$3)/2), int(($2+$4)/2)}')
+                local xy; xy=$(node "Open") # content-desc on Pixel, text on some other phones
                 [ -n "$xy" ] || { fail "otherapp: Open button not found (phone layout only)"; return; }
                 record otherapp 9 "adb shell input tap $xy" +splash; }
 darkswitch()  { fresh; bash -c "$start"; sleep 1.5; shot "$OUT/light.png"

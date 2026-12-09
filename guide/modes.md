@@ -45,7 +45,7 @@ The system splash shows the first frame, then the animation plays once as soon a
 - When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" or Battery Saver on Android), the first frame shows instead and `hide()` doesn't wait.
 - `--dark-logo` can be animated too; a still logo on the other side is shown as is.
 - For a full-screen animation, use a [video](#full-screen-video): a full-screen GIF would be several MB and slow to decode.
-- Tested on Android emulators (Android 7–8.1 path included) and an iPhone simulator, not yet on real phones. If iOS can't play the file, the first frame shows.
+- Tested on Android emulators (Android 7–8.1 path included), cold starts on a budget Android 11 phone, and an iPhone simulator; not yet on a real iPhone. If iOS can't play the file, the first frame shows.
 
 ## Full-screen video
 
@@ -84,23 +84,26 @@ The launch screen shows the image, then the video plays once over it as soon as 
 - **About 1 MB is plenty** for 2 s at 1080×1920; splashkit warns above 2 MB. The video is added to the app as is.
 - **The image stays instead** when animations are off (Reduce Motion, Low Power Mode or video autoplay off on iPhone; "Remove animations" or Battery Saver on Android), on low-memory Android devices, or if the video can't start within 2 s.
 - **Dark mode:** `--dark-video` (`darkVideo`) plays in dark mode, with `--dark-logo` as its first frame.
-- Tested on Android emulators and an iPhone simulator, not yet on real phones. If it can't play, the image shows.
+- Tested on Android emulators, cold starts on a budget Android 11 phone, and an iPhone simulator; not yet on a real iPhone. If it can't play, the image shows.
 
 ## Startup cost
 
-Measured on an Android emulator set up like a budget phone (2 cores, 2 GB RAM, 720×1600, Android 15) with the example app as a release build. Each number is the median of 10 cold launches. The example calls `hide()` as soon as it renders, so this is the worst case for waiting.
+Measured on an Infinix X659B, a budget Android phone (Android 11), with the example app as a release build. Each number is the median of 10 cold launches. The example calls `hide()` as soon as it renders, so this is the worst case for waiting.
 
 | Splash | App ready | `hide()` waited after that |
 |---|---|---|
-| Logo | 0.77 s | 0.08 s |
-| Animated logo (1.5 s) | 0.78 s | 1.50 s |
-| Video (2 s, 1080×1920) | 0.80 s | 2.44 s |
-| Video (2 s, 720×1280) | 0.89 s | 2.44 s |
+| Logo | 0.39 s | 0.05 s |
+| Animated logo, pulse (1.5 s) | 0.39 s | 1.42 s |
+| Animated logo, flip (1.44 s) | 0.38 s | 1.39 s |
+| Animated logo, spin (1.44 s) | 0.39 s | 1.38 s |
+| Video (2 s, 1080×1920) | 0.38 s | 2.08 s |
+| Video (2 s, 720×1280) | 0.39 s | 2.07 s |
 
-- **Decoding doesn't slow your app's start.** "App ready" (JS loaded, first render done) is about the same in every mode, because the animation plays alongside JS loading.
-- **The cost is the wait.** `hide()` waits for the animation to finish, so it adds up to the clip's length (plus about 0.4 s for the video decoder to start). An app that takes longer to load overlaps more of it and waits less. Keep clips short.
-- **A smaller video doesn't help.** 720×1280 waited exactly as long as 1080×1920: the wait is the clip's length, not decoding.
-- An emulator on a laptop is not a real low-end phone, so treat these as rough. To measure on your own device, run [`example/launch-matrix/coldstart.sh`](../example/launch-matrix/coldstart.sh).
+- **Decoding doesn't slow your app's start.** "App ready" (JS loaded, first render done) is the same in every mode, because the animation plays alongside JS loading.
+- **The cost is the wait.** `hide()` waits for the animation to finish, so it adds the clip's length (plus under 0.1 s for the video decoder to start). An app that takes longer to load overlaps more of it and waits less. Keep clips short.
+- **A smaller video doesn't help.** 720×1280 waited as long as 1080×1920: the wait is the clip's length, not decoding.
+- **Judge animations on a phone, not an emulator.** On an emulator set up like a budget phone (2 cores, 2 GB RAM, Android 15), the app was ready in about 0.8 s and animated logos sometimes played up to twice as slow, because the emulator decodes them in software and Android never skips frames. The same files played on time on the phone.
+- To measure on your own device, run [`example/launch-matrix/coldstart.sh`](../example/launch-matrix/coldstart.sh).
 
 ## App size
 
