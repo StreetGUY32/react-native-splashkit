@@ -231,7 +231,7 @@ An animation doesn't slow your app's start. The only cost is that `hide()` waits
 
 | Guide | What's in it |
 |---|---|
-| [Splash styles](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md) | Logo, full-screen image, animated logo, full-screen video, dark mode, preview, startup cost |
+| [Splash styles](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md) | Logo, full-screen image, animated logo, full-screen video, dark mode, preview, startup cost, app size |
 | [Options](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/options.md) | Every `splashkit.config.json` key, plugin option and CLI flag |
 | [Commands](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/commands.md) | `init`, `generate`, `preview`, `doctor`, `undo`, and the native files they change |
 | [Runtime API](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/runtime.md) | `hide()`, `show()`, `isVisible()`, mocking in Jest |
