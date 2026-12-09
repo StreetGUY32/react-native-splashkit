@@ -24,7 +24,23 @@ The Android launch matrix (`example/launch-matrix/run.sh`) is run by hand before
 | Foldable: opened flat during the splash | pass, the logo moves back to the centre |
 | Tablet: cold start landscape and portrait, rotate | pass |
 
-iOS hasn't been run on a device or simulator yet. OTA reload, Expo Router and split screen are not in the matrix yet.
+## iOS
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/StreetGUY32/react-native-splashkit/main/.github/assets/splash-ios.gif" height="300" alt="Three cold launches recorded by the iOS check on an iPhone simulator, side by side: a still purple logo, the same logo pulsing once and holding, and the full-screen video with the splashkit wordmark fading in; all three hand over to the example app">
+</p>
+<p align="center"><sub>Logo, animated logo and full-screen video, recorded by the check in CI.</sub></p>
+
+`example/launch-matrix/ios.sh` runs in CI on every pull request, on an iPhone 17 simulator (release build). For each splash style (logo, animated logo, full-screen image, full-screen video) it records two cold launches, the first after install and a normal one. Pass means the splash shows without black frames, the logo never disappears, and the splash hands over to the app. For the animated logo and the video, the splash must also move.
+
+| Launch | Logo | Animated logo | Full-screen image | Full-screen video |
+|---|---|---|---|---|
+| First launch after install | pass | pass | pass | pass |
+| Cold start | pass | pass | pass | pass |
+
+The simulator draws the launch zoom (the window growing from the app icon) in black, even for React Native's own launch screen, so that part is not checked. It has not been tested on a real iPhone yet.
+
+OTA reload, Expo Router and split screen are not tested yet on either platform.
 
 ## Platform limits
 
