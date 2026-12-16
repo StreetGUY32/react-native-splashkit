@@ -144,8 +144,7 @@ object Splashkit {
     attach(activity)
   }
 
-  // ponytail: looked up by name, so resource shrinking keeps it only because this string is in the
-  // code (shrinker safe mode); add a keep.xml to the generator if strict mode ever drops it.
+  // Looked up by name, which resource shrinking can't see: res/raw/splashkit_keep.xml keeps these.
   private fun image(activity: Activity) =
     activity.resources.getIdentifier("splashkit_image", "drawable", activity.packageName)
 
@@ -156,7 +155,8 @@ object Splashkit {
     val image = image(activity)
     val logo = res.getIdentifier("splashkit_logo", "drawable", pkg)
     check(color != 0 && (logo != 0 || image != 0)) {
-      "Splash resources not found in the app. Run `npx react-native-splashkit generate` first."
+      "Splash resources are missing from this build. Run `npx react-native-splashkit generate` and rebuild. " +
+        "If they were generated, check that resource shrinking did not remove them (splashkit_*)."
     }
     val icon = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, ICON_DP, res.displayMetrics).toInt()
     // Same layout as core-splashscreen's own view: full window, ignores insets, icon centred.
