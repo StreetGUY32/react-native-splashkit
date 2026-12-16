@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+## [0.3.2](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.1...v0.3.2) (2026-12-16)
+
+### Bug Fixes
+
+* **android:** keep splash resources when the release build shrinks them ([#56](https://github.com/StreetGUY32/react-native-splashkit/issues/56)) ([b5f7434](https://github.com/StreetGUY32/react-native-splashkit/commit/b5f7434ec2cfcb59fa1fcdab2e9ee9024960a19a))
+* **cli:** measure the logo's visible pixels against Android's splash circle ([#58](https://github.com/StreetGUY32/react-native-splashkit/issues/58)) ([e89d274](https://github.com/StreetGUY32/react-native-splashkit/commit/e89d274291abbaf97e1dca75029c39bf02d3e7bc))
+* ship a Jest mock at react-native-splashkit/jest ([#59](https://github.com/StreetGUY32/react-native-splashkit/issues/59)) ([62e26b9](https://github.com/StreetGUY32/react-native-splashkit/commit/62e26b9840a5cd58c253520529c7c2c4599b085f))
+
 ## [0.3.1](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.0...v0.3.1) (2026-12-09)
 
 ### Bug Fixes
