@@ -36,14 +36,12 @@ function isVisible(): boolean;
 
 ## Testing with Jest
 
-The module is native, so mock it in tests:
+The module is native, so mock it in tests. The package ships the mock: add this to your test or your Jest setup file.
 
 ```ts
-jest.mock('react-native-splashkit', () => ({
-  hide: jest.fn(() => Promise.resolve()),
-  show: jest.fn(() => Promise.resolve()),
-  isVisible: jest.fn(() => false),
-}));
+jest.mock('react-native-splashkit', () => require('react-native-splashkit/jest'));
 ```
+
+`hide()` and `show()` resolve, and `isVisible()` returns `false`.
 
 Back to the [README](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md).

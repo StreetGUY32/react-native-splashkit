@@ -1,3 +1,9 @@
-import { it } from '@jest/globals';
+import { expect, it, jest } from '@jest/globals';
 
-it.todo('write a test');
+jest.mock('../NativeSplashkit', () => ({}));
+
+it('the shipped Jest mock covers every export', () => {
+  const real = require('../index');
+  const mock = require('react-native-splashkit/jest');
+  expect(Object.keys(mock).sort()).toEqual(Object.keys(real).sort());
+});
