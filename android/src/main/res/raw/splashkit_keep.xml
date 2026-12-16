@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splashkit.kt looks these up by name, which resource shrinking can't see. The file name must stay
+     unique: React Native generates its own raw/keep.xml in release builds. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+  tools:keep="@drawable/splashkit_*,@color/splashkit_*,@raw/splashkit_*" />

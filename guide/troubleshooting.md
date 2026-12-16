@@ -18,6 +18,10 @@ Run `npx react-native-splashkit generate`, then rebuild the app. A JavaScript re
 
 Run `npm uninstall expo-splash-screen`, delete its entry from `expo.plugins`, and replace `SplashScreen.hideAsync()` with `hide()`.
 
+### The release build crashes with "Splash resources not found"
+
+In 0.3.1 and earlier, Android resource shrinking (`shrinkResources true`) removed the full-screen image and video, and the animation files of an animated logo, because they are looked up by name. Update the package and rebuild. You don't need to run `generate` again. If you added your own keep file as a workaround, you can delete it.
+
 ### The logo doesn't fit Android's splash circle
 
 Android 12+ masks the splash icon to a 192 dp circle. The error gives the largest `logoWidth` that fits your logo's shape; set it in the config or pass `--logo-width`.
