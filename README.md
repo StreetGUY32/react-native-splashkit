@@ -27,6 +27,7 @@
 You give splashkit one image and a background colour. It writes every native splash asset and setting for iOS and Android, keeps the splash on screen until your app calls `hide()`, and can bring it back with `show()`.
 
 - **One image, every screen:** the logo is sized in dp/pt and centred, so it looks the same on phones, tablets, foldables, landscape and split-screen.
+- **Small:** about 25 KB of Android code, measured before shrinking, plus your splash files ([app size](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/modes.md#app-size)).
 - **Sharp on Android:** an SVG logo becomes a vector drawable instead of five PNG sizes.
 - **Dark mode, free.**
 - **Full-screen images and video** on both platforms, with the platform limits explained.
