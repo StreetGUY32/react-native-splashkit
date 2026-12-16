@@ -215,6 +215,12 @@ export default function RootLayout() {
 
 If you load fonts or data first, call `hide()` after they're ready.
 
+In Jest tests, use the mock the package ships:
+
+```ts
+jest.mock('react-native-splashkit', () => require('react-native-splashkit/jest'));
+```
+
 ## Startup cost
 
 Median of 10 cold launches on a budget Android phone (Infinix X659B, Android 11), calling `hide()` right after the first render:
