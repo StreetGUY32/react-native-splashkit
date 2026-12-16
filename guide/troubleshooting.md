@@ -24,7 +24,7 @@ In 0.3.1 and earlier, Android resource shrinking (`shrinkResources true`) remove
 
 ### The logo doesn't fit Android's splash circle
 
-Android 12+ masks the splash icon to a 192 dp circle. The error gives the largest `logoWidth` that fits your logo's shape; set it in the config or pass `--logo-width`.
+Android 12+ masks the splash icon to a 192 dp circle. Only the visible pixels count, so blank space around the logo doesn't matter (pixels under about 6% opacity are ignored, and the logo's box can't exceed 288 dp). The error gives the largest `logoWidth` that fits; set it in the config or pass `--logo-width`.
 
 ### The Android logo is blurry
 

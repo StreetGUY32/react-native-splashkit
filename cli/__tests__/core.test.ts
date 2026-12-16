@@ -509,10 +509,53 @@ describe('generate', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
+  // Square canvas with a centred square of art covering `part` of its width.
+  const padded = (part: number, opacity = 0) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#000" opacity="${opacity}"/><rect x="${50 - part * 50}" y="${50 - part * 50}" width="${part * 100}" height="${part * 100}" fill="#7c3aed"/></svg>`;
+  const logoFile = (svg: string, name = 'padded.svg') => {
+    fs.writeFileSync(path.join(root, name), svg);
+    return path.join(root, name);
+  };
+  const tooLarge = { code: 'LOGO_TOO_LARGE_FOR_ANDROID' };
+
   it('rejects a logo too wide for the Android circle', async () => {
-    await expect(plan({ ...opts, logoWidth: 180 })).rejects.toMatchObject({
-      code: 'LOGO_TOO_LARGE_FOR_ANDROID',
+    // The rounded corners let this 2:1 logo reach 181 dp, not just the 171 of a sharp one.
+    await expect(plan({ ...opts, logoWidth: 181 })).resolves.toBeDefined();
+    await expect(plan({ ...opts, logoWidth: 182 })).rejects.toMatchObject({
+      ...tooLarge,
+      hint: expect.stringContaining('--logo-width 181 '),
     });
+  });
+
+  it('measures visible pixels, not the canvas, against the circle', async () => {
+    const logo = logoFile(padded(0.6, 0.03)); // blank space plus an invisible wash
+    await expect(
+      plan({ ...opts, logo, logoWidth: 220 })
+    ).resolves.toBeDefined();
+    await expect(plan({ ...opts, logo, logoWidth: 230 })).rejects.toMatchObject(
+      tooLarge
+    );
+    await expect(
+      plan({ ...opts, logo: logoFile(padded(0.6, 0.5)), logoWidth: 136 })
+    ).rejects.toMatchObject(tooLarge);
+  });
+
+  it('never exceeds the 288 dp icon canvas, however much is blank', async () => {
+    const logo = logoFile(padded(0.1));
+    await expect(
+      plan({ ...opts, logo, logoWidth: 288 })
+    ).resolves.toBeDefined();
+    await expect(plan({ ...opts, logo, logoWidth: 289 })).rejects.toMatchObject(
+      tooLarge
+    );
+  });
+
+  it('checks the dark logo too', async () => {
+    const logo = logoFile(padded(0.6));
+    const darkLogo = logoFile(padded(1), 'dark.svg');
+    await expect(
+      plan({ ...opts, logo, darkLogo, logoWidth: 200 })
+    ).rejects.toMatchObject(tooLarge);
   });
 
   it('rejects a bad colour', async () => {

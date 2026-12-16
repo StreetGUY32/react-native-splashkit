@@ -4,7 +4,7 @@ Every splash style splashkit can make, with its limits.
 
 ## Logo mode
 
-**Logo mode** (the default) centres your logo on a background colour. It's the only splash that looks the same on every screen, because Android 12+ draws the splash itself: one colour and an icon inside a 192 dp circle. splashkit stops with an error if your logo is too big for that circle, and tells you the largest `logoWidth` that fits its shape.
+**Logo mode** (the default) centres your logo on a background colour. It's the only splash that looks the same on every screen, because Android 12+ draws the splash itself: one colour and an icon inside a 192 dp circle. splashkit stops with an error if your logo is too big for that circle, and tells you the largest `logoWidth` that fits. Blank space around the logo doesn't count.
 
 ```sh
 npx react-native-splashkit generate assets/logo.svg --background "#ffffff"

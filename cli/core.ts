@@ -71,6 +71,7 @@ export class SplashkitError extends Error {
 export const DEFAULT_LOGO_WIDTH = 100;
 const ANDROID_CANVAS_DP = 288; // windowSplashScreenAnimatedIcon without icon background
 const ANDROID_SAFE_CIRCLE_DP = 192; // everything outside this circle is masked
+const VISIBLE_ALPHA = 16; // of 255; fainter pixels (a shadow's tail) may be clipped
 const ANDROID_DENSITIES = {
   mdpi: 1,
   hdpi: 1.5,
@@ -242,6 +243,32 @@ export async function render(
     })
     .png()
     .toBuffer();
+}
+
+/** Widest logo box (dp) whose visible pixels stay in Android's circle and its box on the canvas. */
+async function maxLogoWidth(src: Source): Promise<number> {
+  const scale = 1000 / Math.max(src.width, src.height);
+  const w = Math.max(1, Math.round(src.width * scale));
+  const h = Math.max(1, Math.round(src.height * scale));
+  const alpha = await sharp(await render(src, w, h))
+    .ensureAlpha()
+    .extractChannel(3)
+    .raw()
+    .toBuffer();
+  let radius = 0;
+  alpha.forEach((a, i) => {
+    if (a <= VISIBLE_ALPHA) return;
+    // The pixel's far corner, so a sharp-cornered logo gets exactly the geometric limit.
+    const dx = Math.abs((i % w) + 0.5 - w / 2) + 0.5;
+    const dy = Math.abs(Math.floor(i / w) + 0.5 - h / 2) + 0.5;
+    radius = Math.max(radius, Math.hypot(dx, dy));
+  });
+  return Math.floor(
+    Math.min(
+      (ANDROID_SAFE_CIRCLE_DP / 2) * (w / radius),
+      ANDROID_CANVAS_DP * Math.min(1, w / h)
+    )
+  );
 }
 
 /** The logo centred on Android's 288 dp transparent icon canvas. */
@@ -661,15 +688,19 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
         2
       );
     }
-    const maxW = Math.floor(
-      ANDROID_SAFE_CIRCLE_DP / Math.sqrt(1 + (h / w) ** 2)
-    );
-    if (!full && w > maxW) {
-      throw new SplashkitError(
-        'LOGO_TOO_LARGE_FOR_ANDROID',
-        `A ${w}×${h} dp logo does not fit Android's 192 dp splash circle; its corners would be cut off.`,
-        `Use --logo-width ${maxW} or less for this logo's shape ("logoWidth" in splashkit.config.json).`
+    if (!full) {
+      // Both logos share one box, so the tighter one sets the limit. Frame 0 is what gets masked.
+      const maxW = Math.min(
+        await maxLogoWidth(logo),
+        darkLogo ? await maxLogoWidth(darkLogo) : Infinity
       );
+      if (w > maxW) {
+        throw new SplashkitError(
+          'LOGO_TOO_LARGE_FOR_ANDROID',
+          `A ${w}×${h} dp logo does not fit Android's 192 dp splash circle; visible parts would be cut off.`,
+          `Use --logo-width ${maxW} or less for this logo ("logoWidth" in splashkit.config.json).`
+        );
+      }
     }
 
     const res = path.join(androidMain, 'res');
