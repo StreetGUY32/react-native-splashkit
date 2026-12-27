@@ -28,9 +28,10 @@ if [ "$MODE" = build ]; then
 fi
 [ "$MODE" = run ] || { echo "usage: android.sh build | run [style=case,case ...]"; exit 2; }
 
+exec > >(tee "$OUT/run.log") 2>&1
 ALL='logo=cold,hot,warm,deeplink,notification,otherapp,locked,restore,away,rotate,recreate,darkswitch'
 FAILS=0
-for plan in ${*:-$ALL animated=animation video=cold light=lightbar}; do
+for plan in ${*:-$ALL animated=animation video=video light=lightbar}; do
   style=${plan%%=*}
   adb install -r "$APKS/$style.apk" >/dev/null || { echo "FAIL: install $style"; exit 1; }
   # The first launch after an install is slow (dexopt): not what the cases measure.

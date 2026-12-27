@@ -4,6 +4,8 @@ Which launch paths are tested, and what the platforms allow.
 
 The Android launch matrix (`example/launch-matrix/run.sh`) is run by hand before each release on Android 15 emulators (release build): Pixel 7a, Pixel Fold and Pixel Tablet. It has also been run on a real budget phone, an Infinix X659B on Android 11, which uses Android's older splash path (before Android 12). Pass means the splash shows without black frames, the logo stays centred, and the splash hands over to the app.
 
+Every pull request also runs in CI on two emulators: the phone launch paths below, the animated logo, the video and the status bar icons on Android 17, and cold, hot and deep link starts, the animated logo and the video on Android 7.
+
 | Launch path | Android 15 emulators | Android 11 phone |
 |---|---|---|
 | Cold start | pass | pass |

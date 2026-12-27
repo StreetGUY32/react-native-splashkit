@@ -227,7 +227,7 @@ jobs:
           ram-size: 2048M
           avd-name: old
           disable-animations: false
-          script: OUT="$RUNNER_TEMP/android-launch-7" APKS="$RUNNER_TEMP/android-launch" example/launch-matrix/android.sh run logo=cold,hot,deeplink animated=animation video=cold
+          script: OUT="$RUNNER_TEMP/android-launch-7" APKS="$RUNNER_TEMP/android-launch" example/launch-matrix/android.sh run logo=cold,hot,deeplink animated=animation video=video
 
       - name: Upload recordings
         if: always()
@@ -237,6 +237,7 @@ jobs:
           path: |
             ${{ runner.temp }}/android-launch*/**/*.mp4
             ${{ runner.temp }}/android-launch*/**/end.png
+            ${{ runner.temp }}/android-launch*/run.log
 
   build-ios:
     # PRs already build iOS before merging; on main only the weekly run does, so

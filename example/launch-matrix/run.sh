@@ -90,6 +90,10 @@ px = [Image.open('$OUT/' + f + '.png').convert('RGB') for f in ('light', 'dark')
 px = [im.getpixel((im.width // 20, im.height // 2)) for im in px]
 print('darkswitch background light', px[0], 'dark', px[1]); exit(px[0] == px[1])" || fail "darkswitch colour did not change"; }
 
+# Full-screen image or video: Android's own splash shows only the colour until the app process starts, which
+# takes up to 2 s on a CI emulator.
+video()       { fresh; record video 10 "$start" bg=3,+splash; }
+
 # Status bar icons are dark during a splash on a light background. Build the example after
 # `generate assets/logo.svg --background "#ffffff"`. Android 11+ (older dumpsys has no apr=).
 lightbar()    { fresh; bash -c "$start"; local i f=
