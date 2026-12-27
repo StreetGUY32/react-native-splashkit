@@ -38,6 +38,8 @@ splashkit matches the icons to the splash background: dark icons on a light one,
 <item name="android:windowLightStatusBar">false</item>
 ```
 
+If your app has its own theme switch, call `Appearance.setColorScheme` before you set a `StatusBar` style. When the theme changes while the splash is up, the icons change with it, and a style set just before the switch can be replaced.
+
 If any of your own styles sets `windowLightStatusBar`, splashkit keeps your value from the moment the app starts; only the system splash before that follows the splash background. In 0.3.2 and earlier they were white on every background unless the app theme said otherwise: update, run `generate` and rebuild.
 
 ### The splash never goes away

@@ -98,8 +98,8 @@ const ANIMATED_IMAGE_MIN_SDK = 28;
  */
 export const FIT_ZOOM = 1.25;
 const THEME = '@style/Theme.Splashkit';
-// Same pixels and decode time as the default; photos 25-35% smaller, flat logos about the same.
-// Lossless WebP is smaller still but decodes 2-4x slower, at every launch.
+// Same pixels, photos 25-35% smaller in the repo. The app barely shrinks: Android's build recompresses
+// PNGs anyway. Not lossless WebP: it decodes 2-4x slower, at every launch.
 const ANDROID_PNG = { adaptiveFiltering: true };
 const STATE_FILE = '.splashkit/last-run.json';
 const STATE_IGNORE = '.splashkit/.gitignore';
