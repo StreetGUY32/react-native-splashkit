@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+## [0.3.3](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.2...v0.3.3) (2026-12-27)
+
+### Bug Fixes
+
+* status bar icons, in-app theme and generator reports ([#64](https://github.com/StreetGUY32/react-native-splashkit/issues/64)) ([b22ed75](https://github.com/StreetGUY32/react-native-splashkit/commit/b22ed756e411e4e8f6b03f64950a94c213b23f12))
+
 ## [0.3.2](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.1...v0.3.2) (2026-12-16)
 
 ### Bug Fixes
