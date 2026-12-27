@@ -153,6 +153,91 @@ jobs:
           GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6g"
         run: example/shrink-check.sh -PreactNativeArchitectures=x86_64
 
+  launch-android:
+    # Launches the example in every splash style on the newest and the oldest supported Android and
+    # checks the screen recordings (example/launch-matrix/android.sh).
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Install JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Finalize Android SDK
+        run: |
+          /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
+
+      - name: Cache Gradle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: ${{ runner.os }}-gradle-${{ hashFiles('example/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Build one app per splash style
+        id: build
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx6g"
+        run: |
+          yarn tsc -p cli
+          OUT="$RUNNER_TEMP/android-launch" example/launch-matrix/android.sh build
+          (cd example/android && ./gradlew --stop)
+
+      - name: Install ffmpeg and Pillow, allow KVM
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pillow
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Launch on Android 17
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: '37.2'
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false # they turn the animated logo off
+          script: OUT="$RUNNER_TEMP/android-launch" example/launch-matrix/android.sh run
+
+      - name: Launch on Android 7
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 24
+          arch: x86_64
+          profile: pixel
+          cores: 4
+          ram-size: 2048M
+          avd-name: old
+          disable-animations: false
+          script: OUT="$RUNNER_TEMP/android-launch-7" APKS="$RUNNER_TEMP/android-launch" example/launch-matrix/android.sh run logo=cold,hot,deeplink animated=animation video=cold
+
+      - name: Upload recordings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-launch
+          path: |
+            ${{ runner.temp }}/android-launch*/**/*.mp4
+            ${{ runner.temp }}/android-launch*/**/end.png
+
   build-ios:
     # PRs already build iOS before merging; on main only the weekly run does, so
     # main isn't left red when GitHub's macOS runners are short.

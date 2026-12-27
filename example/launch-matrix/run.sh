@@ -90,6 +90,15 @@ px = [Image.open('$OUT/' + f + '.png').convert('RGB') for f in ('light', 'dark')
 px = [im.getpixel((im.width // 20, im.height // 2)) for im in px]
 print('darkswitch background light', px[0], 'dark', px[1]); exit(px[0] == px[1])" || fail "darkswitch colour did not change"; }
 
+# Status bar icons are dark during a splash on a light background. Build the example after
+# `generate assets/logo.svg --background "#ffffff"`. Android 11+ (older dumpsys has no apr=).
+lightbar()    { fresh; bash -c "$start"; local i f=
+                for i in $(seq 20); do
+                  f=$(adb shell dumpsys window windows | grep -A40 "Window{.*$P/" | grep -o 'apr=[A-Z_ ]*' | head -1)
+                  [ -n "$f" ] && break; sleep 0.2
+                done
+                echo "lightbar: ${f:-no flags}"; [[ $f == *LIGHT_STATUS_BARS* ]] || fail "lightbar: icons are white"; }
+
 # Foldable emulator only (Pixel Fold AVD). Fold state takes a few seconds to settle.
 centred() { # name image [start]: logo centre offset from the screen centre in px (letterbox cropped);
   # start: expect it in the middle of the start (left) pane of a vertical hinge, a quarter width left
