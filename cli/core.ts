@@ -98,7 +98,11 @@ const ANIMATED_IMAGE_MIN_SDK = 28;
  */
 export const FIT_ZOOM = 1.25;
 const THEME = '@style/Theme.Splashkit';
+// Same pixels and decode time as the default; photos 25-35% smaller, flat logos about the same.
+// Lossless WebP is smaller still but decodes 2-4x slower, at every launch.
+const ANDROID_PNG = { adaptiveFiltering: true };
 const STATE_FILE = '.splashkit/last-run.json';
+const STATE_IGNORE = '.splashkit/.gitignore';
 
 // ---------- input ----------
 
@@ -228,7 +232,8 @@ export async function readImage(file: string, flag: string): Promise<Source> {
 export async function render(
   src: Source,
   w: number,
-  h: number
+  h: number,
+  png = {}
 ): Promise<Buffer> {
   const img = src.isSvg
     ? // SVG metadata is at 72 dpi: render at the density that hits the target size.
@@ -241,7 +246,7 @@ export async function render(
       fit: 'contain',
       background: { r: 0, g: 0, b: 0, alpha: 0 },
     })
-    .png()
+    .png(png)
     .toBuffer();
 }
 
@@ -289,7 +294,7 @@ async function androidIcon(
     },
   })
     .composite([{ input: logo, gravity: 'center' }])
-    .png()
+    .png(ANDROID_PNG)
     .toBuffer();
 }
 
@@ -358,14 +363,28 @@ async function edgeColour(src: Source): Promise<t.Rgb> {
   };
 }
 
-function checkAnimationSize(file: Buffer | null, platform: string) {
-  if (file && file.length > MAX_ANIMATION_OUTPUT_BYTES) {
-    throw new SplashkitError(
-      'ANIMATION_TOO_LARGE',
-      `The ${platform} animation would be ${Math.round(file.length / 1000)} KB; the limit is ${MAX_ANIMATION_OUTPUT_BYTES / 1000} KB, so the app stays small and starts fast.`,
-      'Use fewer frames, a smaller --logo-width or simpler art.'
+/** All files at once: fixing one only to hit the next costs a full run each. */
+export function checkAnimationSizes(files: { name: string; bytes: number }[]) {
+  const big = files.filter((f) => f.bytes > MAX_ANIMATION_OUTPUT_BYTES);
+  if (big.length === 0) return;
+  throw new SplashkitError(
+    'ANIMATION_TOO_LARGE',
+    `Too large after conversion: ${big.map((f) => `${f.name} ${Math.round(f.bytes / 1000)} KB`).join(', ')}. The limit is ${MAX_ANIMATION_OUTPUT_BYTES / 1000} KB per file, so the app stays small and starts fast.`,
+    'Use fewer frames, a smaller --logo-width, or art where less of the picture moves.'
+  );
+}
+
+/** True when the app's own resources choose the status bar icon colour: then we don't. */
+function setsStatusBarIcons(res: string): boolean {
+  if (!fs.existsSync(res)) return false;
+  return fs
+    .readdirSync(res, { recursive: true, encoding: 'utf8' })
+    .filter((f) => /^values[^/\\]*[/\\](?!splashkit\.xml$).*\.xml$/.test(f))
+    .some((f) =>
+      fs
+        .readFileSync(path.join(res, f), 'utf8')
+        .includes('windowLightStatusBar')
     );
-  }
 }
 
 /**
@@ -679,6 +698,7 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     }
   }
 
+  const animations: { name: string; bytes: number }[] = [];
   if (platforms.includes('android')) {
     if (!hasAndroid) {
       throw new SplashkitError(
@@ -753,26 +773,30 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
       ['raw', logo, background],
       ['raw-night', darkLogo, darkBackground ?? background],
     ] as const) {
+      const dark = dir === 'raw-night' ? ' (dark)' : '';
       const webp =
         animated && src
           ? await animation(src, w * 4, h * 4, ANDROID_CANVAS_DP * 4)
           : null;
-      checkAnimationSize(webp, 'Android');
+      animations.push({ name: `Android${dark}`, bytes: webp?.length ?? 0 });
       files.set(path.join(res, dir, 'splashkit_animation.webp'), webp);
       const gif =
         legacy && src
           ? await animation(src, w * 3, h * 3, ANDROID_CANVAS_DP * 3, bg)
           : null;
-      checkAnimationSize(gif, 'Android 7-8.1 (GIF)');
+      animations.push({
+        name: `Android 7-8.1 GIF${dark}`,
+        bytes: gif?.length ?? 0,
+      });
       files.set(path.join(res, dir, 'splashkit_animation_legacy.gif'), gif);
     }
     files.set(
       path.join(res, 'drawable-nodpi', 'splashkit_image.png'),
-      full ? await render(logo, w, h) : null
+      full ? await render(logo, w, h, ANDROID_PNG) : null
     );
     files.set(
       path.join(res, 'drawable-night-nodpi', 'splashkit_image.png'),
-      darkLogo && full ? await render(darkLogo, w, h) : null
+      darkLogo && full ? await render(darkLogo, w, h, ANDROID_PNG) : null
     );
     // Video: the overlay plays it over the image; MediaPlayer reads content, not the extension.
     files.set(
@@ -799,11 +823,12 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
     // Theme to switch to once the splash is gone: the activity's own theme,
     // else what an earlier run recorded, else the application theme.
     const valuesPath = path.join(res, 'values', 'splashkit.xml');
-    const earlier = fs.existsSync(path.join(root, valuesPath))
-      ? /postSplashScreenTheme">([^<]+)</.exec(
-          fs.readFileSync(path.join(root, valuesPath), 'utf8')
-        )?.[1]
-      : undefined;
+    const earlierXml = fs.existsSync(path.join(root, valuesPath))
+      ? fs.readFileSync(path.join(root, valuesPath), 'utf8')
+      : '';
+    const earlier = (/"Theme\.Splashkit\.App" parent="([^"]+)"/.exec(
+      earlierXml
+    ) ?? /postSplashScreenTheme">([^<]+)</.exec(earlierXml))?.[1];
     const appTheme = /<application\b[^>]*android:theme="([^"]+)"/s.exec(
       manifest
     )?.[1];
@@ -812,7 +837,14 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
 
     files.set(
       valuesPath,
-      Buffer.from(t.androidValues({ background, postSplashTheme, full }))
+      Buffer.from(
+        t.androidValues({
+          background,
+          postSplashTheme,
+          full,
+          statusBar: !setsStatusBarIcons(path.join(root, res)),
+        })
+      )
     );
     files.set(
       path.join(res, 'values-night', 'splashkit.xml'),
@@ -907,7 +939,10 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
       const set = path.join(assets, `${name}.dataset`);
       const on = animated && src;
       const webp = on ? await animation(src, w * 3, h * 3, undefined) : null;
-      checkAnimationSize(webp, 'iOS');
+      animations.push({
+        name: name.endsWith('Dark') ? 'iOS (dark)' : 'iOS',
+        bytes: webp?.length ?? 0,
+      });
       files.set(path.join(set, 'animation.webp'), webp);
       files.set(
         path.join(set, 'Contents.json'),
@@ -955,6 +990,8 @@ export async function plan(opts: GenerateOptions): Promise<Plan> {
       )
     );
   }
+
+  checkAnimationSizes(animations);
 
   const changes: Change[] = [];
   for (const [rel, content] of [...files].sort(([a], [b]) =>
@@ -1034,6 +1071,7 @@ export function apply(p: Plan, { remember = true } = {}): void {
   if (!remember) return fs.rmSync(statePath, { force: true });
   fs.mkdirSync(path.dirname(statePath), { recursive: true });
   fs.writeFileSync(statePath, JSON.stringify(state) + '\n');
+  fs.writeFileSync(inside(p.root, STATE_IGNORE), '*\n');
 }
 
 export function undo(projectRoot: string): Change[] {
@@ -1063,6 +1101,11 @@ export function undo(projectRoot: string): Change[] {
     }
   }
   fs.rmSync(statePath);
+  // Keep the ignore file while preview images are still there.
+  const ignore = inside(root, STATE_IGNORE);
+  if (fs.readdirSync(path.dirname(ignore)).join() === '.gitignore') {
+    fs.rmSync(ignore);
+  }
   removeEmptyDirs(root, STATE_FILE);
   return changes;
 }

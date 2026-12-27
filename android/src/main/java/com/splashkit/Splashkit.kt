@@ -31,6 +31,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
+import androidx.core.content.OnConfigurationChangedProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
 import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
@@ -174,22 +175,23 @@ object Splashkit {
       image == 0 -> animation(activity)
       else -> null
     }
-    val view = object : FrameLayout(activity) {
-      fun paint() {
-        setBackgroundColor(context.getColor(color))
-        // ponytail: a dark mode switch mid-animation keeps the playing (light) frames for the
-        // remaining second or two; reload here if that ever shows.
-        if (anim == null || videoRaw != 0) img.setImageResource(if (image != 0) image else logo)
-      }
-
-      // uiMode is in React Native's configChanges, so a dark mode switch keeps the activity:
-      // reload the colour and image from the new configuration.
-      override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        paint()
-      }
+    val view = FrameLayout(activity)
+    val paint = {
+      view.setBackgroundColor(activity.getColor(color))
+      // A dark mode switch mid-animation keeps the playing (light) frames for the remaining second or two.
+      if (anim == null || videoRaw != 0) img.setImageResource(if (image != 0) image else logo)
     }
-    view.paint()
+    paint()
+    // uiMode is in React Native's configChanges, so a dark mode switch keeps the activity: reload the
+    // colour and image. Listen on the activity, not the view: Appearance.setColorScheme (AppCompat)
+    // updates only the activity's configuration and never reaches its views.
+    (activity as? OnConfigurationChangedProvider)?.let { source ->
+      val listener = Consumer<Configuration> { paint() }
+      view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = source.addOnConfigurationChangedListener(listener)
+        override fun onViewDetachedFromWindow(v: View) = source.removeOnConfigurationChangedListener(listener)
+      })
+    }
     view.isClickable = true // swallow touches meant for the app underneath
     view.addView(
       anim ?: img,
