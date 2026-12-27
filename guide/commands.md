@@ -71,7 +71,7 @@ Every file below is either generated (splashkit owns it) or edited in one place.
 | Android | `res/drawable/splashkit_logo.xml`, or `res/drawable-{mdpi…xxxhdpi}/splashkit_logo.png` | Generated: the logo (vector from SVG, PNGs otherwise) |
 | Android | `res/drawable-night*/splashkit_logo.*` | Generated, with a dark logo |
 | Android | `res/drawable-nodpi/splashkit_image.png` (and `drawable-night-nodpi`) | Generated, in full-screen mode |
-| Android | `res/values/splashkit.xml`, `res/values-night/splashkit.xml` | Generated: colours and the `Theme.Splashkit` splash theme |
+| Android | `res/values/splashkit.xml`, `res/values-night/splashkit.xml` | Generated: colours, the `Theme.Splashkit` splash theme, and `Theme.Splashkit.App` (your app theme plus matching status bar icons) |
 | Android | `AndroidManifest.xml` | Edited: the launcher activity uses `Theme.Splashkit` |
 | Android | `MainActivity.kt` | Edited: one line in `onCreate` (below) |
 | iOS | `Images.xcassets/SplashkitLogo-<hash>.imageset` (full-screen mode: `SplashkitImage-<hash>`) | Generated. The name changes with the image, so iOS can't show a cached one |
@@ -87,6 +87,6 @@ iOS needs no code changes. On Android, `generate` adds this line, because Androi
  }
 ```
 
-Running `generate` again with the same input changes nothing. `undo` puts back every file the last run changed, from a copy saved in `.splashkit/last-run.json`. It only goes back one run, so commit before generating, as with any tool that edits native code. The Expo plugin doesn't keep an undo copy, because prebuild regenerates the native folders anyway.
+Running `generate` again with the same input changes nothing. `undo` puts back every file the last run changed, from a copy saved in `.splashkit/last-run.json` (that folder ignores itself in git). It only goes back one run, so commit before generating, as with any tool that edits native code. The Expo plugin doesn't keep an undo copy, because prebuild regenerates the native folders anyway.
 
 Back to the [README](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md).

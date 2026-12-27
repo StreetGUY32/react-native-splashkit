@@ -115,6 +115,10 @@ A maintainer will review it, usually within a few days. Expect questions on anyt
 5b. Real phone: connect it with USB or wireless debugging and set `ANDROID_SERIAL` if more than one device shows in `adb devices`. Everything runs the same, with two exceptions: `locked` needs a phone without a lock code (adb can't get past one), and `notification` fails on phones whose notification filter hides the test notification. The matrix changes rotation, font size and dark mode while it runs and sets them back to Android's defaults, so note your own values first.
 6. Full-screen video: from `example/`, run `node ../lib/cli/index.js generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"`, rebuild and install, then `run.sh cold` on a phone, `run.sh foldable` and `run.sh largescreen`: the image shows, the video plays over it with no black or empty frame, and it ends on the app. On the foldable and tablet the video sits on the background colour. Regenerate with `assets/logo.svg` afterwards.
 
+### In CI
+
+The `launch-android` job runs `example/launch-matrix/android.sh` on every pull request: the phone cases above on Android 17, plus the animated logo, the video and the status bar icons, then a short set on Android 7. The recordings are in the `android-launch` artifact. Foldables, tablets and real phones are still checked by hand.
+
 ### iOS
 
 `example/launch-matrix/ios.sh` runs in CI on every pull request (the `launch-ios` job) and uploads the screen recordings as the `ios-launch` artifact. To run it locally you need Xcode 26 with an iOS simulator, CocoaPods installed in `example/ios`, ffmpeg and Python with Pillow; then `yarn prepare` and `example/launch-matrix/ios.sh` (or name styles: `ios.sh animated video`). It prints a timeline per launch, for example `logo: ... | splash 3.2-7.0s | app 7.1-15.0s || end: app`. The seconds are rough (the simulator's recording timestamps drift); the order is what's checked.
