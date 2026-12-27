@@ -40,7 +40,8 @@ npx react-native-splashkit generate assets/logo.gif --background "#ffffff"
 
 The system splash shows the first frame, then the animation plays once as soon as the app starts and stays on its last frame. `hide()` waits for the animation to finish, then hides (its promise resolves when hiding starts). Make the first frame your normal logo, so the switch is invisible.
 
-- Up to 2 s and 60 frames, and 1 MB once splashkit has converted it to an animated WebP.
+- Up to 2 s and 60 frames, and 1 MB per file once splashkit has converted it. About 30 frames per second is plenty. Emulators can play it up to twice as slow; judge the timing on a phone.
+- **Photos: keep most of the picture still.** Each frame stores the area that changed, so what moves decides the size. The same 192 dp photo with 27 frames came to 1.6 MB when the whole photo scaled, 1.2 MB with a ring drawn around it, and 0.1 MB with only a small corner moving. Fewer frames and a smaller `logoWidth` help too.
 - Android 9+ and iOS play the WebP. Android 7–8.1 play a GIF copy that splashkit adds only when your `minSdkVersion` is below 28.
 - When the device has animations turned off (Reduce Motion or Low Power Mode on iPhone, "Remove animations" or Battery Saver on Android), the first frame shows instead and `hide()` doesn't wait.
 - `--dark-logo` can be animated too; a still logo on the other side is shown as is.
@@ -117,9 +118,9 @@ The splash files depend on the style:
 |---|---|---|
 | Logo, SVG | 1 KB (vector drawable) | 6 KB |
 | Logo, PNG | 35 KB (five densities) | 11 KB |
-| Animated logo (1.5 s) | 150 KB | 71 KB |
-| Full-screen image | 52 KB | 52 KB |
-| Full-screen video (2 s, 1080×1920) | 282 KB | 282 KB |
+| Animated logo (1.5 s) | 156 KB | 71 KB |
+| Full-screen image | 20 KB | 52 KB |
+| Full-screen video (2 s, 1080×1920) | 256 KB | 282 KB |
 
 - **Your files set the size.** splashkit resizes images for each screen density, but your logo, image or video decides most of it. Videos are added exactly as they are; splashkit warns above 2 MB.
 - **Dark mode** adds a second set of files only if you give a dark logo, image or video. A dark background colour costs nothing.

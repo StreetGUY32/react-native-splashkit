@@ -214,7 +214,7 @@ export default function RootLayout() {
 }
 ```
 
-If you load fonts or data first, call `hide()` after they're ready.
+If you load fonts or data first, call `hide()` after they're ready, and also if loading fails: the splash stays up until you do ([more](https://github.com/StreetGUY32/react-native-splashkit/blob/main/guide/runtime.md#make-sure-hide-always-runs)).
 
 In Jest tests, use the mock the package ships:
 

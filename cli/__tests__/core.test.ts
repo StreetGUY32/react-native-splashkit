@@ -8,6 +8,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import {
   apply,
+  checkAnimationSizes,
   patchMainActivity,
   patchManifest,
   plan,
@@ -218,6 +219,50 @@ describe('generate', () => {
     expect([icon.width, icon.height]).toEqual([1152, 1152]); // 288 dp at 4x
   });
 
+  it('the undo file is ignored by git, and undo leaves nothing behind', async () => {
+    apply(await plan(opts));
+    const dir = path.join(root, '.splashkit');
+    expect(fs.readFileSync(path.join(dir, '.gitignore'), 'utf8')).toBe('*\n');
+    undo(root);
+    expect(fs.existsSync(dir)).toBe(false);
+  });
+
+  it('matches the status bar icons to the background, unless the app theme sets them', async () => {
+    const res = path.join(root, 'android/app/src/main/res');
+    const values = (dir: string) =>
+      fs.readFileSync(path.join(res, dir, 'splashkit.xml'), 'utf8');
+    const light = { ...opts, background: '#ffffff' };
+    apply(await plan(light));
+    expect(values('values')).toContain('splashkit_light_status_bar">true<');
+    expect(values('values-night')).toContain(
+      'splashkit_light_status_bar">false<'
+    );
+    expect(values('values')).toContain(
+      'postSplashScreenTheme">@style/Theme.Splashkit.App<'
+    );
+    // A second run still finds the app's theme, not our own wrapper.
+    apply(await plan({ ...light, background: '#fffffe' }));
+    expect(values('values')).toContain(
+      '"Theme.Splashkit.App" parent="@style/AppTheme"'
+    );
+
+    const styles = path.join(res, 'values/styles.xml');
+    fs.writeFileSync(
+      styles,
+      fs
+        .readFileSync(styles, 'utf8')
+        .replace(
+          '</style>',
+          '<item name="android:windowLightStatusBar">false</item></style>'
+        )
+    );
+    apply(await plan(light));
+    expect(values('values')).toContain(
+      'postSplashScreenTheme">@style/AppTheme<'
+    );
+    expect(values('values')).not.toContain('Theme.Splashkit.App');
+  });
+
   it('a new logo replaces the old imageset', async () => {
     apply(await plan(opts));
     fs.writeFileSync(opts.logo, LOGO_SVG.replace('#7c3aed', '#ef4444'));
@@ -238,6 +283,7 @@ describe('generate', () => {
     fs.writeFileSync(image, LOGO_SVG.replace(' rx="20"', '')); // opaque
     const logoMode = snapshot(root);
     logoMode.delete('.splashkit/last-run.json'); // undo only goes back one run
+    logoMode.delete('.splashkit/.gitignore');
     const full = {
       ...opts,
       logo: image,
@@ -363,6 +409,20 @@ describe('generate', () => {
       'ios/SplashkitExample/Images.xcassets/SplashkitAnimationDark.dataset/animation.webp'
     );
     expect((await sharp(dark).metadata()).pages ?? 1).toBe(1);
+  });
+
+  it('names every animation file over the size limit at once', () => {
+    const check = (...bytes: number[]) =>
+      checkAnimationSizes(
+        ['Android', 'Android 7-8.1 GIF', 'iOS'].map((name, i) => ({
+          name,
+          bytes: bytes[i]!,
+        }))
+      );
+    expect(() => check(1_000_000, 1, 1)).not.toThrow();
+    expect(() => check(1_568_000, 5_081_000, 900_000)).toThrow(
+      'Android 1568 KB, Android 7-8.1 GIF 5081 KB. The limit'
+    );
   });
 
   it('rejects an animation that is too long, or in full mode', async () => {

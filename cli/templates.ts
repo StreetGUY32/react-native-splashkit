@@ -17,12 +17,27 @@ export function hex(c: Rgb): string {
 
 // ---------- Android ----------
 
+/** Dark status bar icons on a light background (perceived brightness). */
+const lightBars = (c: Rgb) =>
+  `<bool name="splashkit_light_status_bar">${0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 150}</bool>`;
+
 export function androidValues(opts: {
   background: Rgb;
   postSplashTheme: string;
   /** Full mode: no icon; the runtime puts the image up as soon as the app starts. */
   full: boolean;
+  /** False when the app's own theme sets the status bar icons: then only the system splash matches. */
+  statusBar: boolean;
 }): string {
+  const bars = `<item name="android:windowLightStatusBar">@bool/splashkit_light_status_bar</item>`;
+  // The overlay sits in the app's window, so the theme after the splash colours the icons above it.
+  // In the theme, not at runtime: a StatusBar style the app sets still wins, during and after the splash.
+  const appTheme = opts.statusBar
+    ? `
+    <style name="Theme.Splashkit.App" parent="${opts.postSplashTheme}">
+        ${bars}
+    </style>`
+    : '';
   const icon = opts.full
     ? '@android:color/transparent'
     : '@drawable/splashkit_logo';
@@ -30,13 +45,15 @@ export function androidValues(opts: {
 <!-- ${GENERATED_NOTE} -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <color name="splashkit_background">${hex(opts.background)}</color>
+    ${lightBars(opts.background)}
     <style name="Theme.Splashkit" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splashkit_background</item>
         <item name="windowSplashScreenAnimatedIcon">${icon}</item>
-        <item name="postSplashScreenTheme">${opts.postSplashTheme}</item>
+        <item name="postSplashScreenTheme">${opts.statusBar ? '@style/Theme.Splashkit.App' : opts.postSplashTheme}</item>
+        ${bars}
         <!-- Android 13+ shows only the colour when another app opens this one, unless asked for the icon. -->
         <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
-    </style>
+    </style>${appTheme}
 </resources>
 `;
 }
@@ -46,6 +63,7 @@ export function androidNightValues(background: Rgb): string {
 <!-- ${GENERATED_NOTE} -->
 <resources>
     <color name="splashkit_background">${hex(background)}</color>
+    ${lightBars(background)}
 </resources>
 `;
 }

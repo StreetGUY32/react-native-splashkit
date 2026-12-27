@@ -113,7 +113,11 @@ A maintainer will review it, usually within a few days. Expect questions on anyt
 
 5. Animated logo: from `example/`, run `node ../lib/cli/index.js generate assets/logo-animated.gif --background "#101010" --dark-background "#000000"` (a pulse; `logo-rotating.gif` spins flat, `logo-flip.gif` flips in 3D), rebuild and install, then `run.sh animation`: the logo must move during the splash and the splash must end on the app. Regenerate with `assets/logo.svg` afterwards (the example ships the still logo).
 5b. Real phone: connect it with USB or wireless debugging and set `ANDROID_SERIAL` if more than one device shows in `adb devices`. Everything runs the same, with two exceptions: `locked` needs a phone without a lock code (adb can't get past one), and `notification` fails on phones whose notification filter hides the test notification. The matrix changes rotation, font size and dark mode while it runs and sets them back to Android's defaults, so note your own values first.
-6. Full-screen video: from `example/`, run `node ../lib/cli/index.js generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"`, rebuild and install, then `run.sh cold` on a phone, `run.sh foldable` and `run.sh largescreen`: the image shows, the video plays over it with no black or empty frame, and it ends on the app. On the foldable and tablet the video sits on the background colour. Regenerate with `assets/logo.svg` afterwards.
+6. Full-screen video: from `example/`, run `node ../lib/cli/index.js generate assets/intro-first-frame.png --mode full --video assets/intro.mp4 --background "#101010"`, rebuild and install, then `run.sh video` on a phone, `run.sh foldable` and `run.sh largescreen`: the image shows, the video plays over it with no black frame (Android shows the background colour alone until the app process starts), and it ends on the app. On the foldable and tablet the video sits on the background colour. Regenerate with `assets/logo.svg` afterwards.
+
+### In CI
+
+The `launch-android` job runs `example/launch-matrix/android.sh` on every pull request: the phone cases above on Android 17, plus the animated logo, the video and the status bar icons, then a short set on Android 7. The recordings are in the `android-launch` artifact. Foldables, tablets and real phones are still checked by hand.
 
 ### iOS
 

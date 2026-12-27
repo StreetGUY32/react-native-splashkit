@@ -72,7 +72,7 @@ Replace `SplashScreen.hideAsync()` with `hide()` and delete `SplashScreen.preven
 
 ## 6. Hide the splash
 
-The splash stays up until `hide()` runs. Call it once the first screen has rendered, after fonts or data it waits for:
+The splash stays up until `hide()` runs. Call it once the first screen has rendered, after fonts or data it waits for, and also when loading fails (on Android a failed `Image` sends only `onError`, not `onLoadEnd`):
 
 ```tsx
 import { hide } from 'react-native-splashkit';
@@ -98,6 +98,7 @@ Exit code 0: fine. Exit code 4: read `checks[]` and apply each failed check's `f
 - Video errors (`VIDEO_*`) carry a one-line ffmpeg fix in the hint: run it if ffmpeg is installed, or show it to the user. Never re-encode a video the user didn't ask to change.
 - iOS caches launch screens: delete the app and reinstall to see a new splash.
 - Not available in Expo Go; use a development or release build.
+- Android status bar icons follow the splash background until the app sets its own `StatusBar` style. An always-dark app with a light splash needs `barStyle="light-content"` or `android:windowLightStatusBar` `false` in its theme.
 - `undo` reverts only the last `generate`. Prefer committing before generating.
 
 ## Migrating from another splash library

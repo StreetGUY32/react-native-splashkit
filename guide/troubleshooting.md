@@ -30,9 +30,19 @@ Android 12+ masks the splash icon to a 192 dp circle. Only the visible pixels co
 
 Use an SVG logo, which becomes a vector drawable. If the CLI warns `SVG_NOT_VECTOR`, the SVG uses a feature a vector drawable can't draw, or is too detailed to load fast: simplify it (for example, flatten gradients or reduce the path count), or use a PNG at least 4× the logo width.
 
+### Android status bar icons have the wrong colour
+
+splashkit matches the icons to the splash background: dark icons on a light one, white on a dark one. That setting stays after the splash, until your app sets its own, so an app with dark screens behind a light splash should say so. That means an app that is always dark, or one that turns dark at night without a `darkBackground`. Set `darkBackground`, use `<StatusBar barStyle="light-content" />` on dark screens, or, if the app is always dark, add this to your app theme in `android/app/src/main/res/values/styles.xml` and run `generate` again:
+
+```xml
+<item name="android:windowLightStatusBar">false</item>
+```
+
+If any of your own styles sets `windowLightStatusBar`, splashkit keeps your value from the moment the app starts; only the system splash before that follows the splash background. In 0.3.2 and earlier they were white on every background unless the app theme said otherwise: update, run `generate` and rebuild.
+
 ### The splash never goes away
 
-Call `hide()` once your first screen has rendered (see [Hide the splash](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md#hide-the-splash)). If the package isn't installed in the app, `doctor` says so.
+Call `hide()` once your first screen has rendered (see [Hide the splash](https://github.com/StreetGUY32/react-native-splashkit/blob/main/README.md#hide-the-splash)), and also when loading fails ([Make sure hide() always runs](runtime.md#make-sure-hide-always-runs)). If the package isn't installed in the app, `doctor` says so.
 
 ## Migrating from other libraries
 
