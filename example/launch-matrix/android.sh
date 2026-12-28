@@ -19,7 +19,7 @@ if [ "$MODE" = build ]; then
       logo)     gen assets/logo.svg $DARK ;;
       animated) gen assets/logo-animated.gif $DARK ;;
       video)    gen assets/intro-first-frame.png --mode full --video assets/intro.mp4 $DARK ;;
-      light)    gen assets/logo.svg --background '#ffffff' ;;
+      light)    gen assets/logo.svg --background '#ffffff' --dark-background '#101010' ;;
     esac || exit 1
     (cd android && ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 -q) || exit 1
     cp android/app/build/outputs/apk/release/app-release.apk "$APKS/$s.apk"

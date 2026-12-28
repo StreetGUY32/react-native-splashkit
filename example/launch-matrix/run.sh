@@ -94,14 +94,17 @@ print('darkswitch background light', px[0], 'dark', px[1]); exit(px[0] == px[1])
 # takes up to 2 s on a CI emulator.
 video()       { fresh; record video 10 "$start" bg=3,+splash; }
 
-# Status bar icons are dark during a splash on a light background. Build the example after
-# `generate assets/logo.svg --background "#ffffff"`. Android 11+ (older dumpsys has no apr=).
-lightbar()    { fresh; bash -c "$start"; local i f=
-                for i in $(seq 20); do
-                  f=$(adb shell dumpsys window windows | grep -A40 "Window{.*$P/" | grep -o 'apr=[A-Z_ ]*' | head -1)
-                  [ -n "$f" ] && break; sleep 0.2
-                done
-                echo "lightbar: ${f:-no flags}"; [[ $f == *LIGHT_STATUS_BARS* ]] || fail "lightbar: icons are white"; }
+# Status bar icons are dark on a light splash, and turn white when dark mode comes on during it. Build
+# the example after `generate assets/logo.svg --background "#ffffff" --dark-background "#101010"`.
+# Android 11+ (older dumpsys has no apr=).
+barflags()    { adb shell dumpsys window windows | grep -A40 "Window{.*$P/" | grep -o 'apr=[A-Z_ ]*' | head -1; }
+lightbar()    { fresh; bash -c "$start"; local i light= dark
+                for i in $(seq 20); do light=$(barflags); [ -n "$light" ] && break; sleep 0.2; done
+                adb shell cmd uimode night yes >/dev/null; sleep 1; dark=$(barflags)
+                adb shell cmd uimode night no >/dev/null
+                echo "lightbar: light '$light' dark '$dark'"
+                [[ $light == *LIGHT_STATUS_BARS* ]] || fail "lightbar: icons are white on a light splash"
+                [[ $dark != *LIGHT_STATUS_BARS* ]] || fail "lightbar: icons stay dark on a dark splash"; }
 
 # Foldable emulator only (Pixel Fold AVD). Fold state takes a few seconds to settle.
 centred() { # name image [start]: logo centre offset from the screen centre in px (letterbox cropped);

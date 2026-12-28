@@ -59,7 +59,7 @@ Set `logoWidth` in the config even if you use the default (100), so the import h
 
 ## Light and dark
 
-The splash follows the phone's setting, because the system draws it before your app runs. If your app has its own theme switch (`Appearance.setColorScheme`), the launch still starts in the phone's theme. On Android, a splash that is still up changes to the new theme as soon as you call it.
+The splash follows the phone's setting, because the system draws it before your app runs. If your app has its own theme switch (`Appearance.setColorScheme`), the launch still starts in the phone's theme. On Android, a splash that is still up changes to the new theme as soon as you call it, and so do the status bar icons, unless your app has already set them.
 
 On Android 12+, native code can make the next launch start in the app's theme: `UiModeManager.setApplicationNightMode(MODE_NIGHT_YES)`. Android remembers it, and the system splash follows it.
 

@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.OnConfigurationChangedProvider
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
@@ -67,6 +68,12 @@ object Splashkit {
   private var held = true
   private var fadeOnExit = false
   private var navContrast = true // window's own setting, put back when the overlay goes
+
+  // Android puts a copy of the system splash on top of the window for a few frames before it exits. A theme
+  // switch that comes before that waits for the exit, or the old colour would flash over the new one.
+  private const val EXIT_TIMEOUT_MS = 1000L // no exit callback when no system splash was shown
+  private var systemGone = false
+  private var themeSwitch: (() -> Unit)? = null
 
   // ponytail: one overlay per process, tied to its activity. Recreated during the launch hold: the
   // new activity holds and attaches again (launch matrix: no gap). Recreated after show(): the
@@ -104,7 +111,13 @@ object Splashkit {
     val splash = activity.installSplashScreen()
     splash.setKeepOnScreenCondition { held && overlay == null }
     // Fading the system splash out over a playing animation would show both logos at once: cut it.
-    splash.setOnExitAnimationListener { fadeOut(it.view, (fadeOnExit || overlay != null) && !playing) { it.remove() } }
+    systemGone = false
+    themeSwitch = null
+    splash.setOnExitAnimationListener {
+      systemGone = true
+      applyThemeSwitch()
+      fadeOut(it.view, (fadeOnExit || overlay != null) && !playing) { it.remove() }
+    }
     // Runs once onCreate (and setContentView) has finished. Skipped if hide() came first.
     // Asynchronous: while the splash is held, every frame re-posts a traversal sync barrier,
     // which would starve a normal message until hide().
@@ -186,7 +199,28 @@ object Splashkit {
     // colour and image. Listen on the activity, not the view: Appearance.setColorScheme (AppCompat)
     // updates only the activity's configuration and never reaches its views.
     (activity as? OnConfigurationChangedProvider)?.let { source ->
-      val listener = Consumer<Configuration> { paint() }
+      val barsId = res.getIdentifier("splashkit_light_status_bar", "bool", pkg)
+      var light = barsId != 0 && res.getBoolean(barsId)
+      val switchTheme = {
+        paint()
+        // The theme set the system bar icons when the activity started; follow the new background,
+        // unless the app has changed them itself.
+        val now = barsId != 0 && activity.resources.getBoolean(barsId)
+        if (now != light) {
+          val bars = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
+          if (bars.isAppearanceLightStatusBars == light) bars.isAppearanceLightStatusBars = now
+          if (bars.isAppearanceLightNavigationBars == light) bars.isAppearanceLightNavigationBars = now
+          light = now
+        }
+      }
+      val handler = Handler(Looper.getMainLooper())
+      val listener = Consumer<Configuration> {
+        themeSwitch = switchTheme
+        if (systemGone) applyThemeSwitch() else handler.sendMessageDelayed(
+          Message.obtain(handler) { applyThemeSwitch() }.apply { isAsynchronous = true },
+          EXIT_TIMEOUT_MS
+        )
+      }
       view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = source.addOnConfigurationChangedListener(listener)
         override fun onViewDetachedFromWindow(v: View) = source.removeOnConfigurationChangedListener(listener)
@@ -210,6 +244,11 @@ object Splashkit {
     overlay = view
     // ponytail: logo mode only; a full-screen image or video spans the hinge on purpose.
     if (image == 0) hinge = Hinge(activity, anim ?: img)
+  }
+
+  private fun applyThemeSwitch() {
+    themeSwitch?.invoke()
+    themeSwitch = null
   }
 
   private var hinge: Hinge? = null
@@ -431,7 +470,9 @@ object Splashkit {
   }
 
   private fun fadeOut(view: View, fade: Boolean, end: () -> Unit) {
-    view.animate().alpha(0f).setDuration(if (fade) FADE_MS else 0).withEndAction(end).start()
+    // Even a 0 ms animation ends a frame or more later.
+    if (!fade) return end()
+    view.animate().alpha(0f).setDuration(FADE_MS).withEndAction(end).start()
   }
 }
 
