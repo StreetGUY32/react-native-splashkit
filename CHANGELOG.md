@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org). Entries are generated from conventional commits at release time.
 
+## [0.3.4](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.3...v0.3.4) (2026-12-28)
+
+### Bug Fixes
+
+* **android:** change splash and icons together on a theme switch ([#65](https://github.com/StreetGUY32/react-native-splashkit/issues/65)) ([5817b46](https://github.com/StreetGUY32/react-native-splashkit/commit/5817b46bab96e3e58c1ab1503fbebb5d83384039))
+
 ## [0.3.3](https://github.com/StreetGUY32/react-native-splashkit/compare/v0.3.2...v0.3.3) (2026-12-27)
 
 ### Bug Fixes
